@@ -1,0 +1,206 @@
+"use client";
+
+import { ArrowLeft, ClipboardCheck, UserCheck } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { money, Party, request } from "@/lib/farm";
+
+type PartyPageFormProps = {
+  partyType: "customer" | "supplier";
+  editingParty: Party | null;
+  onBack: () => void;
+  onSaved: (party: Party) => void | Promise<void>;
+};
+
+export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: PartyPageFormProps) {
+  const isCustomer = partyType === "customer";
+  const label = isCustomer ? "Customer" : "Supplier";
+
+  const [name, setName] = useState(editingParty?.name ?? "");
+  const [mobile, setMobile] = useState(editingParty?.mobile ?? "");
+  const [address, setAddress] = useState(editingParty?.address ?? "");
+  const [openingBalance, setOpeningBalance] = useState<number>(editingParty?.openingBalance ?? 0);
+  const [openingSide, setOpeningSide] = useState<"Dr" | "Cr">(
+    editingParty?.openingSide ?? (isCustomer ? "Dr" : "Cr"),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const editing = Boolean(editingParty);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!name.trim()) {
+      setError(`${label} name is required.`);
+      return;
+    }
+    if (Number(openingBalance) < 0) {
+      setError("Opening balance cannot be negative.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await request<Party>(editingParty ? `/parties/${editingParty._id}` : "/parties", {
+        method: editingParty ? "PATCH" : "POST",
+        body: JSON.stringify({
+          ...(editingParty ? {} : { type: partyType }),
+          name: name.trim(),
+          mobile: mobile.trim(),
+          address: address.trim(),
+          openingBalance: Number(openingBalance) || 0,
+          openingSide,
+        }),
+      });
+      await onSaved(saved);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : `Could not save ${partyType}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="ag-table-card full-sale-form form-shell-medium" onSubmit={handleSubmit}>
+      <div className="ag-toolbar-head">
+        <div className="ag-toolbar-left">
+          <button type="button" className="button button-outline button-small" onClick={onBack}>
+            <ArrowLeft size={14} /> Back
+          </button>
+          <div>
+            <h1>{editing ? `Edit ${label} · ${editingParty?.name}` : `New ${label}`}</h1>
+          </div>
+        </div>
+        <div className="ag-toolbar-actions">
+          <span className="session-pill">
+            <UserCheck size={12} />
+            <span>{editing ? `Code: ${editingParty?.code}` : `${label} Master`}</span>
+          </span>
+        </div>
+      </div>
+
+      <div className="full-form-body">
+        <div className="customer-form-sections">
+          <section className="form-card-section">
+            <div className="drawer-section-bar">
+              <div>
+                <span className="drawer-section-kicker">1. Contact &amp; Identity</span>
+                <p className="form-section-sub">
+                  Basic {partyType} name, mobile number, and billing address.
+                </p>
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <label className="field">
+                <span>{label} Name *</span>
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder={`Enter ${partyType} name`}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label className="field">
+                <span>Mobile Number</span>
+                <input
+                  value={mobile}
+                  onChange={(event) => setMobile(event.target.value)}
+                  placeholder="+91 00000 00000"
+                />
+              </label>
+              <label className="field field-full">
+                <span>Billing Address</span>
+                <input
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  placeholder="Street, city, state"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="form-card-section">
+            <div className="drawer-section-bar">
+              <div>
+                <span className="drawer-section-kicker">2. Opening Ledger Balance</span>
+                <p className="form-section-sub">
+                  Set any prior receivable (Dr) or payable (Cr) balance.
+                </p>
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <label className="field">
+                <span>Opening Balance</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={openingBalance}
+                  onChange={(event) => setOpeningBalance(Number(event.target.value) || 0)}
+                />
+              </label>
+              <label className="field">
+                <span>Balance Side</span>
+                <select
+                  value={openingSide}
+                  onChange={(event) => setOpeningSide(event.target.value as "Dr" | "Cr")}
+                >
+                  <option value="Dr">Dr — Receivable</option>
+                  <option value="Cr">Cr — Payable</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="balance-preview-strip">
+              <span>Opening balance preview</span>
+              <strong>
+                {money(Number(openingBalance) || 0)} {openingSide}{" "}
+                <small>
+                  (
+                  {isCustomer
+                    ? openingSide === "Dr"
+                      ? "Customer owes farm"
+                      : "Advance / payable"
+                    : openingSide === "Cr"
+                      ? "Farm owes supplier"
+                      : "Advance paid to supplier"}
+                  )
+                </small>
+              </strong>
+            </div>
+          </section>
+        </div>
+
+        {error && <div className="modal-error">{error}</div>}
+      </div>
+
+      <footer className="drawer-footer full-sale-footer">
+        <div className="drawer-calc-footer">
+          <div className="drawer-calc-metrics">
+            <span>
+              <small>{label}:</small> <strong>{name.trim() || "—"}</strong>
+            </span>
+            <span className="drawer-grand-total">
+              <small>Opening:</small>{" "}
+              <strong>
+                {money(Number(openingBalance) || 0)} {openingSide}
+              </strong>
+            </span>
+          </div>
+          <div className="drawer-footer-actions">
+            <button type="button" className="button button-outline" onClick={onBack} disabled={saving}>
+              Cancel
+            </button>
+            <button type="submit" className="button button-primary" disabled={saving}>
+              <ClipboardCheck size={14} />
+              {saving ? "Saving..." : editing ? "Save Changes" : `Save ${label}`}
+            </button>
+          </div>
+        </div>
+      </footer>
+    </form>
+  );
+}

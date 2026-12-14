@@ -13,149 +13,106 @@ import {
   Egg,
   FileBarChart,
   FileText,
+  KeyRound,
   LayoutDashboard,
   Menu,
   Plus,
   Search,
   Settings2,
+  Shield,
   ShoppingBasket,
   ShoppingCart,
   Sprout,
+  Truck,
   Users,
   Wallet,
   X,
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PartyInvoicePageForm } from "@/components/PartyInvoicePageForm";
+import { PartyPageForm } from "@/components/PartyPageForm";
+import { PaymentPageForm, PaymentPrefill } from "@/components/PaymentPageForm";
+import { ProductPageForm } from "@/components/ProductPageForm";
+import { ProfilePasswordModal } from "@/components/ProfilePasswordModal";
+import { UserPageForm } from "@/components/UserPageForm";
+import { UsersPage } from "@/components/UsersPage";
+import {
+  can,
+  clearInvoiceSessionDraft,
+  Dashboard,
+  FarmSettings,
+  initials,
+  ManagedUser,
+  money,
+  Party,
+  Permission,
+  Product,
+  request,
+  Role,
+  ROLE_CATALOG,
+  RoleDefinition,
+  roleLabel,
+  Section,
+  Transaction,
+  User,
+} from "@/lib/farm";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
-const money = (value: number) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(value || 0);
+type NavItem = {
+  label: string;
+  icon: typeof LayoutDashboard;
+  section: Section;
+  permissions: Permission[];
+};
+type NavGroup = { id: string; label: string; breadcrumb: string; items: NavItem[] };
 
-type Product = {
-  _id: string;
-  code: string;
-  name: string;
-  active: boolean;
-  stockQty: number;
-  stockWeight: number;
-  stockCases: number;
-};
-type Party = {
-  _id: string;
-  code: string;
-  type: "customer" | "supplier";
-  name: string;
-  mobile: string;
-  address: string;
-  openingBalance: number;
-  openingSide: "Dr" | "Cr";
-  balance: number;
-  active: boolean;
-};
-type Transaction = {
-  _id: string;
-  kind: "purchase" | "sale" | "receipt" | "payment";
-  invoiceNo: string;
-  date: string;
-  partyName: string;
-  invoiceType?: "Cash" | "Credit";
-  amount: number;
-  cancelled: boolean;
-  party?: string;
-  freight?: number;
-  otherCharges?: number;
-  paymentMode?: string;
-  reference?: string;
-  lines?: TransactionLine[];
-  warnings?: string[];
-};
-type TransactionLine = {
-  product: string;
-  productName: string;
-  qty: number;
-  weight: number;
-  rate: number;
-  gst: number;
-  cases: number;
-  amount: number;
-  gstAmount: number;
-};
-type FarmSettings = {
-  companyName: string;
-  address: string;
-  mobile: string;
-  currency: string;
-  weightUnit: string;
-  gstMethod: string;
-};
-type Dashboard = {
-  todayPurchase: number;
-  todaySales: number;
-  customerOutstanding: number;
-  supplierOutstanding: number;
-  productCount: number;
-  stockWeight: number;
-  recentTransactions: Transaction[];
-};
-type User = { id: string; username: string; role: "admin" | "operator" };
-type Section =
-  | "overview"
-  | "products"
-  | "customers"
-  | "suppliers"
-  | "purchase"
-  | "sales"
-  | "payments"
-  | "reports"
-  | "settings";
-
-const navigation: { label: string; icon: typeof LayoutDashboard; section: Section }[] = [
-  { label: "Overview", icon: LayoutDashboard, section: "overview" },
-  { label: "Products & stock", icon: Boxes, section: "products" },
-  { label: "Customers", icon: Users, section: "customers" },
-  { label: "Suppliers", icon: Sprout, section: "suppliers" },
-  { label: "Purchases", icon: ShoppingBasket, section: "purchase" },
-  { label: "Sales", icon: ShoppingCart, section: "sales" },
-  { label: "Payments", icon: Wallet, section: "payments" },
-  { label: "Reports", icon: FileBarChart, section: "reports" },
-  { label: "Settings & backup", icon: Settings2, section: "settings" },
+const navigationGroups: NavGroup[] = [
+  {
+    id: "workspace",
+    label: "WORKSPACE",
+    breadcrumb: "Workspace",
+    items: [{ label: "Overview", icon: LayoutDashboard, section: "overview", permissions: ["overview:read"] }],
+  },
+  {
+    id: "master",
+    label: "MASTER",
+    breadcrumb: "Master",
+    items: [
+      { label: "Products", icon: Boxes, section: "products", permissions: ["products:read"] },
+      { label: "Customer", icon: Users, section: "customers", permissions: ["customers:read"] },
+      { label: "Supplier", icon: Truck, section: "suppliers", permissions: ["suppliers:read"] },
+    ],
+  },
+  {
+    id: "transactions",
+    label: "TRANSACTIONS",
+    breadcrumb: "Transactions",
+    items: [
+      { label: "Sales", icon: ShoppingCart, section: "sales", permissions: ["sales:read"] },
+      { label: "Purchases", icon: ShoppingBasket, section: "purchase", permissions: ["purchases:read"] },
+      { label: "Payments", icon: Wallet, section: "payments", permissions: ["payments:read"] },
+    ],
+  },
+  {
+    id: "insights",
+    label: "INSIGHTS",
+    breadcrumb: "Insights",
+    items: [{ label: "Reports", icon: FileBarChart, section: "reports", permissions: ["reports:read"] }],
+  },
+  {
+    id: "system",
+    label: "SYSTEM",
+    breadcrumb: "System",
+    items: [
+      { label: "Users & Roles", icon: Shield, section: "users", permissions: ["users:read"] },
+      {
+        label: "Settings & backup",
+        icon: Settings2,
+        section: "settings",
+        permissions: ["settings:read", "settings:update", "settings:create"],
+      },
+    ],
+  },
 ];
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = typeof window !== "undefined" ? window.localStorage.getItem("featherledger-token") : null;
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    },
-  });
-  if (response.status === 401 && path !== "/auth/login" && typeof window !== "undefined") {
-    window.localStorage.removeItem("featherledger-token");
-    window.localStorage.removeItem("featherledger-user");
-    window.dispatchEvent(new Event("featherledger-auth-expired"));
-  }
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.message ?? `Request failed (${response.status})`);
-  }
-  return response.json() as Promise<T>;
-}
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
-}
 
 export default function Home() {
   const [section, setSection] = useState<Section>("overview");
@@ -168,29 +125,76 @@ export default function Home() {
   const [sessionReady, setSessionReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState<{ text: string; transaction?: Transaction } | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
   const [todayISO, setTodayISO] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [modal, setModal] = useState<"purchase" | "sale" | "receipt" | "payment" | "product" | "customer" | "supplier" | null>(null);
+  const [invoiceFormKind, setInvoiceFormKind] = useState<"sale" | "purchase" | null>(null);
+  const [partyFormType, setPartyFormType] = useState<"customer" | "supplier" | null>(null);
+  const [paymentFormKind, setPaymentFormKind] = useState<"receipt" | "payment" | null>(null);
+  const [paymentPrefill, setPaymentPrefill] = useState<PaymentPrefill | null>(null);
+  const [productFormOpen, setProductFormOpen] = useState(false);
+  const [invoiceFormNonce, setInvoiceFormNonce] = useState(0);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editingParty, setEditingParty] = useState<Party | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [previewTransaction, setPreviewTransaction] = useState<Transaction | null>(null);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [rolesCatalog, setRolesCatalog] = useState<RoleDefinition[]>(ROLE_CATALOG);
+  const [userFormOpen, setUserFormOpen] = useState(false);
+  const [editingManagedUser, setEditingManagedUser] = useState<ManagedUser | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const userRef = useRef<User | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (activeUser?: User | null) => {
+    const effectiveUser = activeUser === undefined ? userRef.current : activeUser;
     setLoading(true);
     setError("");
     try {
+      const canDash = can(effectiveUser, "overview:read");
+      const canProducts =
+        can(effectiveUser, "products:read") ||
+        canDash ||
+        can(effectiveUser, "sales:create") ||
+        can(effectiveUser, "purchases:create") ||
+        can(effectiveUser, "reports:read");
+      const canParties =
+        can(effectiveUser, "customers:read") ||
+        can(effectiveUser, "suppliers:read") ||
+        can(effectiveUser, "sales:create") ||
+        can(effectiveUser, "purchases:create") ||
+        can(effectiveUser, "payments:create") ||
+        can(effectiveUser, "reports:read");
+      const canTxns =
+        canDash ||
+        can(effectiveUser, "sales:read") ||
+        can(effectiveUser, "purchases:read") ||
+        can(effectiveUser, "payments:read") ||
+        can(effectiveUser, "reports:read");
+
       const [summary, stock, people, activity] = await Promise.all([
-        request<Dashboard>("/dashboard"),
-        request<Product[]>("/products"),
-        request<Party[]>("/parties"),
-        request<Transaction[]>("/transactions?includeCancelled=true"),
+        canDash ? request<Dashboard>("/dashboard") : Promise.resolve(null),
+        canProducts ? request<Product[]>("/products") : Promise.resolve([]),
+        canParties ? request<Party[]>("/parties") : Promise.resolve([]),
+        canTxns ? request<Transaction[]>("/transactions?includeCancelled=true") : Promise.resolve([]),
       ]);
       setDashboard(summary);
       setProducts(stock);
       setParties(people);
       setTransactions(activity);
+      if (can(effectiveUser, "users:read")) {
+        const [usersList, roleDefs] = await Promise.all([
+          request<ManagedUser[]>("/auth/users"),
+          request<RoleDefinition[]>("/auth/roles").catch(() => ROLE_CATALOG),
+        ]);
+        setManagedUsers(usersList);
+        setRolesCatalog(roleDefs);
+      } else {
+        setManagedUsers([]);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load farm data");
     } finally {
@@ -213,7 +217,7 @@ export default function Home() {
         .then((currentUser) => {
           setUser(currentUser);
           setSessionReady(true);
-          void refresh();
+          void refresh(currentUser);
         })
         .catch(() => {
           setUser(null);
@@ -227,7 +231,14 @@ export default function Home() {
   useEffect(() => {
     const expire = () => {
       setUser(null);
-      setError("Your session expired. Please sign in again.");
+      setInvoiceFormKind(null);
+      setPartyFormType(null);
+      setPaymentFormKind(null);
+      setPaymentPrefill(null);
+      setProductFormOpen(false);
+      setUserFormOpen(false);
+      setProfileOpen(false);
+      setError("Your session expired. Sign in again to continue where you left off.");
     };
     window.addEventListener("featherledger-auth-expired", expire);
     return () => window.removeEventListener("featherledger-auth-expired", expire);
@@ -241,121 +252,303 @@ export default function Home() {
     window.localStorage.setItem("featherledger-token", result.accessToken);
     window.localStorage.setItem("featherledger-user", JSON.stringify(result.user));
     setUser(result.user);
+    setSection("overview");
     setError("");
-    await refresh();
+    await refresh(result.user);
   }
 
   function signOut() {
+    if (user?.id) {
+      clearInvoiceSessionDraft("sale", user.id);
+      clearInvoiceSessionDraft("purchase", user.id);
+    }
     window.localStorage.removeItem("featherledger-token");
     window.localStorage.removeItem("featherledger-user");
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingManagedUser(null);
+    setProfileOpen(false);
+    setManagedUsers([]);
+    setNotice(null);
     setUser(null);
   }
 
   const customers = parties.filter((party) => party.type === "customer");
   const suppliers = parties.filter((party) => party.type === "supplier");
   const activeTransactions = transactions.filter((transaction) => !transaction.cancelled);
-  const pageTitle = navigation.find((item) => item.section === section)?.label ?? "Overview";
+  const visibleNavGroups = useMemo(
+    () =>
+      navigationGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => item.permissions.some((perm) => can(user, perm))),
+        }))
+        .filter((group) => group.items.length > 0),
+    [user],
+  );
+  const visibleSections = useMemo(
+    () => new Set(visibleNavGroups.flatMap((group) => group.items.map((item) => item.section))),
+    [visibleNavGroups],
+  );
+  const firstAvailableSection: Section =
+    visibleNavGroups[0]?.items[0]?.section ?? "overview";
+  const effectiveSection: Section = visibleSections.has(section)
+    ? section
+    : firstAvailableSection;
+  const activeGroup =
+    visibleNavGroups.find((group) => group.items.some((item) => item.section === effectiveSection)) ??
+    visibleNavGroups[0] ??
+    navigationGroups[0];
+  const pageTitle =
+    activeGroup.items.find((item) => item.section === effectiveSection)?.label ?? "Overview";
+  const navCounts: Partial<Record<Section, number>> = {
+    products: products.length,
+    customers: customers.length,
+    suppliers: suppliers.length,
+    users: managedUsers.length,
+  };
   const searchedProducts = products.filter((item) => `${item.name} ${item.code}`.toLowerCase().includes(search.toLowerCase()));
   const sectionTransactions = useMemo(() => {
-    if (section === "purchase") return transactions.filter((item) => item.kind === "purchase");
-    if (section === "sales") return transactions.filter((item) => item.kind === "sale");
-    if (section === "payments") return transactions.filter((item) => item.kind === "receipt" || item.kind === "payment");
+    if (effectiveSection === "purchase") return transactions.filter((item) => item.kind === "purchase");
+    if (effectiveSection === "sales") return transactions.filter((item) => item.kind === "sale");
+    if (effectiveSection === "payments") return transactions.filter((item) => item.kind === "receipt" || item.kind === "payment");
     return transactions;
-  }, [section, transactions]);
+  }, [effectiveSection, transactions]);
 
   if (!sessionReady) return <div className="loading-screen"><div className="brand-mark"><Egg size={23} /></div><strong>FeatherLedger</strong><span>Checking your session…</span></div>;
   if (!user) return <LoginPage onSignIn={signIn} error={error} />;
 
   function openSection(next: Section) {
     setSection(next);
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
     setSearch("");
     setMobileNav(false);
   }
 
-  async function saveProduct(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = new FormData(event.currentTarget).get("name")?.toString().trim();
-    if (!name) return;
-    await request(editingProduct ? `/products/${editingProduct._id}` : "/products", {
-      method: editingProduct ? "PATCH" : "POST",
-      body: JSON.stringify({ name }),
+  function openProductForm(product: Product | null = null) {
+    if (product ? !can(user, "products:update") : !can(user, "products:create")) return;
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setUserFormOpen(false);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
+    setEditingProduct(product);
+    setSection("products");
+    setProductFormOpen(true);
+    setMobileNav(false);
+  }
+
+  function openInvoiceForm(kind: "sale" | "purchase") {
+    if (!can(user, kind === "sale" ? "sales:create" : "purchases:create")) return;
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
+    setInvoiceFormNonce((value) => value + 1);
+    setSection(kind === "sale" ? "sales" : "purchase");
+    setInvoiceFormKind(kind);
+    setMobileNav(false);
+  }
+
+  function openPartyForm(type: "customer" | "supplier", party: Party | null = null) {
+    const required: Permission =
+      type === "customer"
+        ? party
+          ? "customers:update"
+          : "customers:create"
+        : party
+          ? "suppliers:update"
+          : "suppliers:create";
+    if (!can(user, required)) return;
+    setInvoiceFormKind(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
+    setEditingParty(party);
+    setSection(type === "customer" ? "customers" : "suppliers");
+    setPartyFormType(type);
+    setMobileNav(false);
+  }
+
+  function openPaymentForm(kind: "receipt" | "payment", transaction: Transaction | null = null) {
+    if (transaction ? !can(user, "payments:update") : !can(user, "payments:create")) return;
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingManagedUser(null);
+    setPaymentPrefill(null);
+    setEditingTransaction(transaction);
+    setSection("payments");
+    setPaymentFormKind(kind);
+    setMobileNav(false);
+  }
+
+  function openUserForm(targetUser: ManagedUser | null = null) {
+    if (targetUser ? !can(user, "users:update") : !can(user, "users:create")) return;
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(targetUser);
+    setSection("users");
+    setUserFormOpen(true);
+    setMobileNav(false);
+  }
+
+  function closeUserForm() {
+    setUserFormOpen(false);
+    setEditingManagedUser(null);
+  }
+
+  async function handleUserSaved(savedUser: ManagedUser) {
+    const wasEditing = Boolean(editingManagedUser);
+    setUserFormOpen(false);
+    setEditingManagedUser(null);
+    await refresh(user);
+    setNotice({
+      text: wasEditing
+        ? `User @${savedUser.username} (${roleLabel(savedUser.role)}) updated.`
+        : `User @${savedUser.username} created as ${roleLabel(savedUser.role)}.`,
     });
-    setModal(null);
+  }
+
+  async function toggleManagedUser(target: ManagedUser) {
+    try {
+      const updated = await request<ManagedUser>(`/auth/users/${target.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !target.active }),
+      });
+      await refresh(user);
+      setNotice({
+        text: `User @${updated.username} ${updated.active ? "activated" : "deactivated"}.`,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update user");
+    }
+  }
+
+  async function saveRolePermissions(role: Role, permissions: Permission[]) {
+    try {
+      await request<RoleDefinition>(`/auth/roles/${role}`, {
+        method: "PATCH",
+        body: JSON.stringify({ permissions }),
+      });
+      await refresh(user);
+      setNotice({
+        text: `Updated access policy for ${roleLabel(role)}.`,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update role permissions");
+    }
+  }
+
+  async function resetRolePolicy(role: Role) {
+    try {
+      await request<RoleDefinition>(`/auth/roles/${role}/reset`, {
+        method: "POST",
+      });
+      await refresh(user);
+      setNotice({
+        text: `Reset ${roleLabel(role)} permissions to industry defaults.`,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not reset role permissions");
+    }
+  }
+
+  function closeProductForm() {
+    setProductFormOpen(false);
+    setEditingProduct(null);
+  }
+
+  async function handleProductSaved(savedProduct: Product) {
+    const wasEditing = Boolean(editingProduct);
+    setProductFormOpen(false);
     setEditingProduct(null);
     await refresh();
-  }
-
-  async function saveParty(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const type = editingParty?.type ?? (modal === "customer" ? "customer" : "supplier");
-    const payload = {
-      ...(editingParty ? {} : { type }),
-        name: form.get("name"),
-        mobile: form.get("mobile"),
-        address: form.get("address"),
-        openingBalance: Number(form.get("openingBalance") || 0),
-        openingSide: form.get("openingSide"),
-    };
-    await request(editingParty ? `/parties/${editingParty._id}` : "/parties", {
-      method: editingParty ? "PATCH" : "POST",
-      body: JSON.stringify(payload),
+    setNotice({
+      text: wasEditing ? `Product ${savedProduct.name} updated.` : `Product ${savedProduct.name} saved.`,
     });
-    setModal(null);
-    setEditingParty(null);
-    await refresh();
   }
 
-  async function saveTransaction(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const kind = modal;
-    if (!kind || kind === "product" || kind === "customer" || kind === "supplier") return;
-    const partyId = form.get("party")?.toString();
-    const payload: Record<string, unknown> = {
-      kind,
-      date: form.get("date"),
-      party: partyId,
-      ...(!editingTransaction ? { idempotencyKey: crypto.randomUUID() } : {}),
-    };
-    if (kind === "purchase" || kind === "sale") {
-      const rowIds = String(form.get("rowIndices") ?? "0").split(",").filter(Boolean);
-      const lines = rowIds.map((rowId) => {
-        const get = (field: string) => form.get(`${field}-${rowId}`);
-        return {
-          product: get("product"),
-          qty: Number(get("qty") || 0),
-          weight: Number(get("weight") || 0),
-          rate: Number(get("rate") || 0),
-          gst: Number(get("gst") || 0),
-          cases: Number(get("cases") || 0),
-        };
-      });
-      payload.invoiceType = form.get("invoiceType");
-      payload.lines = lines;
-      payload.freight = Number(form.get("freight") || 0);
-      payload.otherCharges = Number(form.get("otherCharges") || 0);
-      if (kind === "purchase") payload.invoiceNo = form.get("invoiceNo");
-    } else {
-      payload.amount = Number(form.get("amount") || 0);
-      payload.paymentMode = form.get("paymentMode");
-      payload.reference = form.get("reference");
-    }
-    const saved = await request<{ warnings?: string[] }>(
-      editingTransaction ? `/transactions/${editingTransaction._id}` : "/transactions",
-      { method: editingTransaction ? "PATCH" : "POST", body: JSON.stringify(payload) },
-    );
-    setModal(null);
+  function closePaymentForm() {
+    setPaymentFormKind(null);
     setEditingTransaction(null);
+    setPaymentPrefill(null);
+  }
+
+  async function handlePaymentSaved(savedTransaction: Transaction) {
+    const wasEditing = Boolean(editingTransaction);
+    const label = savedTransaction.kind === "receipt" ? "Customer receipt" : "Supplier payment";
+    setPaymentFormKind(null);
+    setEditingTransaction(null);
+    setPaymentPrefill(null);
     await refresh();
-    if (saved.warnings?.length) setError(saved.warnings.join(" "));
+    setNotice({
+      text: wasEditing
+        ? `${label} ${savedTransaction.invoiceNo} updated.`
+        : `${label} ${savedTransaction.invoiceNo} saved.`,
+      transaction: savedTransaction,
+    });
   }
 
   async function editTransaction(transaction: Transaction) {
+    const required: Permission =
+      transaction.kind === "sale"
+        ? "sales:update"
+        : transaction.kind === "purchase"
+          ? "purchases:update"
+          : "payments:update";
+    if (!can(user, required)) return;
     try {
       const full = await request<Transaction>(`/transactions/${transaction._id}`);
       setEditingTransaction(full);
-      setModal(full.kind);
+      if (full.kind === "sale" || full.kind === "purchase") {
+        setPartyFormType(null);
+        setPaymentFormKind(null);
+        setPaymentPrefill(null);
+        setInvoiceFormNonce((value) => value + 1);
+        setSection(full.kind === "sale" ? "sales" : "purchase");
+        setInvoiceFormKind(full.kind);
+        return;
+      }
+      setInvoiceFormKind(null);
+      setPartyFormType(null);
+      setPaymentPrefill(null);
+      setSection("payments");
+      setPaymentFormKind(full.kind);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load transaction");
     }
@@ -369,11 +562,78 @@ export default function Home() {
     }
   }
 
-  function closeEntryModal() {
-    setModal(null);
-    setEditingProduct(null);
-    setEditingParty(null);
+  function closeInvoiceForm() {
+    setInvoiceFormKind(null);
     setEditingTransaction(null);
+  }
+
+  function closePartyForm() {
+    setPartyFormType(null);
+    setEditingParty(null);
+  }
+
+  async function handlePartySaved(savedParty: Party) {
+    const wasEditing = Boolean(editingParty);
+    const label = savedParty.type === "customer" ? "Customer" : "Supplier";
+    setPartyFormType(null);
+    setEditingParty(null);
+    setSection(savedParty.type === "customer" ? "customers" : "suppliers");
+    await refresh();
+    setNotice({
+      text: wasEditing ? `${label} ${savedParty.name} updated.` : `${label} ${savedParty.name} saved.`,
+    });
+  }
+
+  function handlePartyCreatedInSession(party: Party) {
+    setParties((current) => (current.some((item) => item._id === party._id) ? current : [...current, party]));
+  }
+
+  async function handleInvoiceProcessCompleted({
+    transaction,
+    createdParty,
+  }: {
+    transaction: Transaction;
+    createdParty: Party | null;
+  }) {
+    const wasEditing = Boolean(editingTransaction);
+    const kindLabel = transaction.kind === "sale" ? "Sale" : "Purchase";
+    const partyLabel = transaction.kind === "sale" ? "Customer" : "Supplier";
+    setInvoiceFormKind(null);
+    setEditingTransaction(null);
+    setInvoiceFormNonce((value) => value + 1);
+    await refresh();
+    if (transaction.warnings?.length) {
+      setError(transaction.warnings.join(" "));
+    }
+    const savedText = createdParty
+      ? `${partyLabel} ${createdParty.name} created and ${kindLabel.toLowerCase()} ${transaction.invoiceNo} saved.`
+      : wasEditing
+        ? `${kindLabel} ${transaction.invoiceNo} updated.`
+        : `${kindLabel} ${transaction.invoiceNo} saved.`;
+
+    if (!wasEditing && can(user, "payments:create") && transaction.party) {
+      const nextPaymentKind = transaction.kind === "sale" ? "receipt" : "payment";
+      setPaymentPrefill({
+        partyId: transaction.party,
+        date: transaction.date.slice(0, 10),
+        amount: transaction.amount,
+        reference: `Against ${transaction.invoiceNo}`,
+        invoiceNo: transaction.invoiceNo,
+        invoiceType: transaction.invoiceType,
+      });
+      setSection("payments");
+      setPaymentFormKind(nextPaymentKind);
+      setNotice({
+        text: `${savedText} Complete the ${nextPaymentKind === "receipt" ? "customer receipt" : "supplier payment"} below or click Skip Payment.`,
+        transaction,
+      });
+      return;
+    }
+
+    setNotice({
+      text: savedText,
+      transaction,
+    });
   }
 
   async function toggleProduct(product: Product) {
@@ -417,44 +677,263 @@ export default function Home() {
           <div className="farm-switcher-copy"><strong>Greenfield Poultry</strong><small>Farm workspace</small></div>
           <ChevronDown size={16} className="muted-icon" />
         </div>
-        <div className="nav-caption">WORKSPACE</div>
-        <nav className="side-nav">
-          {navigation.map(({ label, icon: Icon, section: target }) => (
-            <button key={target} className={`nav-item ${section === target ? "nav-active" : ""}`} onClick={() => openSection(target)}>
-              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
-              {target === "products" && <span className="nav-count">{products.length}</span>}
-            </button>
+        <nav className="side-nav-groups" aria-label="Primary navigation">
+          {visibleNavGroups.map((group) => (
+            <div className="nav-group" key={group.id}>
+              <div className="nav-caption">{group.label}</div>
+              <div className="side-nav">
+                {group.items.map(({ label, icon: Icon, section: target }) => {
+                  const count = navCounts[target];
+                  return (
+                    <button
+                      key={target}
+                      className={`nav-item ${effectiveSection === target ? "nav-active" : ""}`}
+                      onClick={() => openSection(target)}
+                    >
+                      <Icon size={18} strokeWidth={1.8} />
+                      <span>{label}</span>
+                      {count !== undefined && <span className="nav-count">{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><CircleHelp size={18} /></div><strong>Need a hand?</strong><p>Get help managing your farm.</p><button>Visit help center <ArrowUpRight size={14} /></button></div>
-          <div className="profile-row"><div className="profile-avatar">{initials(user.username)}</div><div className="profile-copy"><strong>{user.username}</strong><small>{user.role === "admin" ? "Farm owner" : "Operator"}</small></div><button className="logout-button" onClick={signOut}>Sign out</button></div>
+          <div className="profile-row">
+            <button
+              type="button"
+              className="profile-trigger"
+              onClick={() => setProfileOpen(true)}
+              title="Account access & change password"
+            >
+              <div className="profile-avatar">{initials(user.fullName?.trim() || user.username)}</div>
+              <div className="profile-copy">
+                <strong>{user.fullName?.trim() || user.username}</strong>
+                <small>{roleLabel(user.role)}</small>
+              </div>
+              <KeyRound size={13} className="muted-icon" />
+            </button>
+            <button className="logout-button" onClick={signOut}>Sign out</button>
+          </div>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20} /></button><div className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{pageTitle}</strong></div></div>
-          <div className="topbar-actions"><div className="top-date"><Clock3 size={15} /> <span>{todayLabel}</span></div><div className="top-avatar">{initials(user.username)}</div></div>
+          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20} /></button><div className="breadcrumb">{activeGroup.breadcrumb} <ChevronRight size={14} /> <strong>{pageTitle}</strong></div></div>
+          <div className="topbar-actions">
+            <div className="top-date"><Clock3 size={15} /> <span>{todayLabel}</span></div>
+            <button
+              type="button"
+              className="top-avatar top-avatar-btn"
+              onClick={() => setProfileOpen(true)}
+              title="Account access & change password"
+              aria-label="Open account access and change password"
+            >
+              {initials(user.fullName?.trim() || user.username)}
+            </button>
+          </div>
         </header>
 
         <div className="page-content">
+          {notice && (
+            <div className="success-bar">
+              <span>{notice.text}</span>
+              <div className="success-bar-actions">
+                {notice.transaction && (
+                  <button type="button" onClick={() => setPreviewTransaction(notice.transaction ?? null)}>
+                    View invoice
+                  </button>
+                )}
+                <button type="button" onClick={() => setNotice(null)}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           {error && <div className="alert-bar"><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
-          {section === "overview" && <DashboardPage dashboard={dashboard} transactions={activeTransactions} products={products} todayISO={todayISO} onNavigate={openSection} onNew={(kind) => setModal(kind)} loading={loading} />}
-          {section === "products" && <ProductsPage products={searchedProducts} search={search} setSearch={setSearch} onAdd={() => { setEditingProduct(null); setModal("product"); }} onEdit={(product) => { setEditingProduct(product); setModal("product"); }} onToggle={toggleProduct} />}
-          {(section === "customers" || section === "suppliers") && <PartiesPage type={section === "customers" ? "customer" : "supplier"} parties={section === "customers" ? customers : suppliers} search={search} setSearch={setSearch} onAdd={() => { setEditingParty(null); setModal(section === "customers" ? "customer" : "supplier"); }} onEdit={(party) => { setEditingParty(party); setModal(party.type); }} onToggle={toggleParty} />}
-          {(section === "purchase" || section === "sales" || section === "payments") && <TransactionsPage section={section} transactions={sectionTransactions} search={search} setSearch={setSearch} onNew={(kind) => { setEditingTransaction(null); setModal(kind); }} onCancel={cancelTransaction} onEdit={editTransaction} onView={viewTransaction} />}
-          {section === "reports" && <ReportsPage products={products} parties={parties} />}
-          {section === "settings" && <SettingsPage user={user} />}
+          {effectiveSection === "overview" && (
+            <DashboardPage
+              username={user.fullName?.trim() || user.username}
+              canCreatePurchase={can(user, "purchases:create")}
+              canCreateSale={can(user, "sales:create")}
+              dashboard={dashboard}
+              transactions={activeTransactions}
+              products={products}
+              todayISO={todayISO}
+              onNavigate={openSection}
+              onNew={(kind) => openInvoiceForm(kind)}
+              loading={loading}
+            />
+          )}
+          {effectiveSection === "products" &&
+            (productFormOpen ? (
+              <ProductPageForm
+                key={`product-${editingProduct?._id ?? "new"}`}
+                editingProduct={editingProduct}
+                onBack={closeProductForm}
+                onSaved={handleProductSaved}
+              />
+            ) : (
+              <ProductsPage
+                products={searchedProducts}
+                search={search}
+                setSearch={setSearch}
+                canCreate={can(user, "products:create")}
+                canUpdate={can(user, "products:update")}
+                canDelete={can(user, "products:delete")}
+                onAdd={() => openProductForm(null)}
+                onEdit={(product) => openProductForm(product)}
+                onToggle={toggleProduct}
+              />
+            ))}
+          {(effectiveSection === "customers" || effectiveSection === "suppliers") && (() => {
+            const activePartyType = effectiveSection === "customers" ? "customer" : "supplier";
+            const prefix = activePartyType === "customer" ? "customers" : "suppliers";
+            if (partyFormType === activePartyType) {
+              return (
+                <PartyPageForm
+                  key={`${activePartyType}-${editingParty?._id ?? "new"}`}
+                  partyType={activePartyType}
+                  editingParty={editingParty}
+                  onBack={closePartyForm}
+                  onSaved={handlePartySaved}
+                />
+              );
+            }
+            return (
+              <PartiesPage
+                key={activePartyType}
+                partyType={activePartyType}
+                parties={activePartyType === "customer" ? customers : suppliers}
+                search={search}
+                setSearch={setSearch}
+                canCreate={can(user, `${prefix}:create`)}
+                canUpdate={can(user, `${prefix}:update`)}
+                canDelete={can(user, `${prefix}:delete`)}
+                onAdd={() => openPartyForm(activePartyType, null)}
+                onEdit={(party) => openPartyForm(activePartyType, party)}
+                onToggle={toggleParty}
+              />
+            );
+          })()}
+          {(effectiveSection === "sales" || effectiveSection === "purchase") && (() => {
+            const activeKind = effectiveSection === "sales" ? "sale" : "purchase";
+            const prefix = activeKind === "sale" ? "sales" : "purchases";
+            if (invoiceFormKind === activeKind) {
+              return (
+                <PartyInvoicePageForm
+                  key={`${activeKind}-${invoiceFormNonce}-${editingTransaction?._id ?? "draft"}`}
+                  kind={activeKind}
+                  user={user}
+                  products={products}
+                  parties={activeKind === "sale" ? customers : suppliers}
+                  editingTransaction={editingTransaction}
+                  onBack={closeInvoiceForm}
+                  onPartyCreated={handlePartyCreatedInSession}
+                  onCompleted={handleInvoiceProcessCompleted}
+                />
+              );
+            }
+            return (
+              <PartyTransactionsPage
+                key={activeKind}
+                kind={activeKind}
+                transactions={sectionTransactions}
+                search={search}
+                setSearch={setSearch}
+                canCreate={can(user, `${prefix}:create`)}
+                canEdit={can(user, `${prefix}:update`)}
+                canCancel={can(user, `${prefix}:delete`)}
+                onNewInvoice={() => openInvoiceForm(activeKind)}
+                onCancelInvoice={cancelTransaction}
+                onEditInvoice={editTransaction}
+                onViewInvoice={viewTransaction}
+              />
+            );
+          })()}
+          {effectiveSection === "payments" &&
+            (paymentFormKind ? (
+              <PaymentPageForm
+                key={`payment-${paymentFormKind}-${editingTransaction?._id ?? paymentPrefill?.invoiceNo ?? "new"}`}
+                kind={paymentFormKind}
+                parties={paymentFormKind === "receipt" ? customers : suppliers}
+                editingTransaction={editingTransaction}
+                prefill={paymentPrefill}
+                onBack={closePaymentForm}
+                onSaved={handlePaymentSaved}
+              />
+            ) : (
+              <TransactionsPage
+                transactions={sectionTransactions}
+                search={search}
+                setSearch={setSearch}
+                canCreate={can(user, "payments:create")}
+                canEdit={can(user, "payments:update")}
+                canCancel={can(user, "payments:delete")}
+                onNew={(kind) => openPaymentForm(kind, null)}
+                onCancel={cancelTransaction}
+                onEdit={editTransaction}
+                onView={viewTransaction}
+              />
+            ))}
+          {effectiveSection === "reports" && (
+            <ReportsPage
+              products={products}
+              parties={parties}
+              canExport={can(user, "reports:create")}
+            />
+          )}
+          {effectiveSection === "users" &&
+            (userFormOpen ? (
+              <UserPageForm
+                key={`user-${editingManagedUser?.id ?? "new"}`}
+                editingUser={editingManagedUser}
+                currentUser={user}
+                roles={rolesCatalog}
+                onBack={closeUserForm}
+                onSaved={handleUserSaved}
+              />
+            ) : (
+              <UsersPage
+                currentUser={user}
+                users={managedUsers}
+                roles={rolesCatalog}
+                loading={loading}
+                onAdd={() => openUserForm(null)}
+                onEdit={(target) => openUserForm(target)}
+                onToggle={toggleManagedUser}
+                onSaveRolePermissions={saveRolePermissions}
+                onResetRolePolicy={resetRolePolicy}
+              />
+            ))}
+          {effectiveSection === "settings" && (
+            <SettingsPage
+              user={user}
+              onOpenUsers={() => openSection("users")}
+            />
+          )}
         </div>
       </main>
-      {modal && <EntryModal key={`${modal}-${editingProduct?._id ?? editingParty?._id ?? editingTransaction?._id ?? "new"}`} kind={modal} products={products} customers={customers} suppliers={suppliers} editingProduct={editingProduct} editingParty={editingParty} editingTransaction={editingTransaction} onClose={closeEntryModal} onSave={modal === "product" ? saveProduct : modal === "customer" || modal === "supplier" ? saveParty : saveTransaction} />}
       {previewTransaction && <InvoicePreview transaction={previewTransaction} party={parties.find((party) => party._id === previewTransaction.party)} onClose={() => setPreviewTransaction(null)} />}
+      {profileOpen && (
+        <ProfilePasswordModal
+          user={user}
+          onClose={() => setProfileOpen(false)}
+          onPasswordChanged={() => setNotice({ text: "Your password has been updated." })}
+        />
+      )}
     </div>
   );
 }
 
-function DashboardPage({ dashboard, transactions, products, todayISO, onNavigate, onNew, loading }: {
+function DashboardPage({ username, canCreatePurchase, canCreateSale, dashboard, transactions, products, todayISO, onNavigate, onNew, loading }: {
+  username: string;
+  canCreatePurchase: boolean;
+  canCreateSale: boolean;
   dashboard: Dashboard | null;
   transactions: Transaction[];
   products: Product[];
@@ -485,8 +964,13 @@ function DashboardPage({ dashboard, transactions, products, todayISO, onNavigate
   return (
     <>
       <div className="welcome-row">
-        <div><div className="eyebrow"><span className="status-dot" /> FARM AT A GLANCE</div><h1>Good morning, Admin <span className="wave">✦</span></h1><p>Here&apos;s what&apos;s happening on your farm today.</p></div>
-        <div className="welcome-actions"><button className="button button-outline" onClick={() => onNew("purchase")}><Plus size={16} /> New purchase</button><button className="button button-primary" onClick={() => onNew("sale")}><Plus size={16} /> Create sale</button></div>
+        <div><div className="eyebrow"><span className="status-dot" /> FARM AT A GLANCE</div><h1>Good morning, {username} <span className="wave">✦</span></h1><p>Here&apos;s what&apos;s happening on your farm today.</p></div>
+        {(canCreatePurchase || canCreateSale) && (
+          <div className="welcome-actions">
+            {canCreatePurchase && <button className="button button-outline" onClick={() => onNew("purchase")}><Plus size={16} /> Add Purchase</button>}
+            {canCreateSale && <button className="button button-primary" onClick={() => onNew("sale")}><Plus size={16} /> Add Sale</button>}
+          </div>
+        )}
       </div>
       <div className="stats-grid">
         <StatCard label="Today’s sales" value={money(dashboard?.todaySales ?? 0)} change="Sales recorded today" icon={ArrowUpRight} tone="green" />
@@ -524,49 +1008,459 @@ function StatCard({ label, value, change, icon: Icon, tone }: { label: string; v
   return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={18} /></div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-change">{change}</span></div>;
 }
 
-function ProductsPage({ products, search, setSearch, onAdd, onEdit, onToggle }: {
+function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDelete, onAdd, onEdit, onToggle }: {
   products: Product[];
   search: string;
   setSearch: (value: string) => void;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onAdd: () => void;
   onEdit: (product: Product) => void;
   onToggle: (product: Product) => void;
 }) {
-  return <><PageHeading eyebrow="INVENTORY" title="Products & stock" subtitle="Manage your products and keep an eye on available stock." button="Add product" onAdd={onAdd} /><section className="panel table-panel"><div className="table-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search products..." /><span className="result-count">{products.length} products</span></div><div className="responsive-table"><table><thead><tr><th>PRODUCT</th><th>STATUS</th><th>QTY</th><th>WEIGHT</th><th>CASES</th><th>STOCK LEVEL</th><th /></tr></thead><tbody>{products.map((product) => <tr key={product._id}><td><div className="cell-primary"><div className="product-avatar"><Egg size={16} /></div><div><strong>{product.name}</strong><small>{product.code}</small></div></div></td><td><StatusPill active={product.active} /></td><td>{product.stockQty.toLocaleString("en-IN")}</td><td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td><td>{product.stockCases.toLocaleString("en-IN")}</td><td><div className="stock-meter"><span style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }} className={product.stockWeight < 50 ? "meter-low" : ""} /></div></td><td><button className="table-action" onClick={() => onEdit(product)}>Edit</button><button className="table-action" onClick={() => onToggle(product)}>{product.active ? "Deactivate" : "Activate"}</button></td></tr>)}</tbody></table></div>{products.length === 0 && <EmptyState title="No products yet" text="Add a product to start tracking purchases, sales, and stock." />}</section></>;
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
+  const filteredProducts = useMemo(
+    () =>
+      products.filter((product) => {
+        if (statusFilter === "active" && !product.active) return false;
+        if (statusFilter === "inactive" && product.active) return false;
+        return true;
+      }),
+    [products, statusFilter],
+  );
+  const hasFilters = Boolean(search || statusFilter);
+
+  return (
+    <section className="ag-table-card">
+      <div className="ag-toolbar-head">
+        <div className="ag-toolbar-left">
+          <h1>Products</h1>
+          <span className="ag-count-pill">{filteredProducts.length}</span>
+        </div>
+        <div className="ag-toolbar-actions">
+          {canCreate && (
+            <button className="button button-primary ag-primary-btn" onClick={onAdd}>
+              <Plus size={15} /> Add Product
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="ag-filter-bar">
+        <label className="ag-filter-field">
+          <span>STATUS</span>
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as "" | "active" | "inactive")}
+          >
+            <option value="">All Status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </label>
+        <div className="ag-filter-search-wrap">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search products by name or code..." />
+        </div>
+        {hasFilters && (
+          <button
+            type="button"
+            className="ag-reset-btn"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("");
+            }}
+          >
+            Reset All
+          </button>
+        )}
+      </div>
+      <div className="responsive-table ag-grid-table">
+        <table>
+          <thead><tr><th>PRODUCT</th><th>STATUS</th><th>QTY</th><th>WEIGHT</th><th>CASES</th><th>STOCK LEVEL</th>{(canUpdate || canDelete) && <th />}</tr></thead>
+          <tbody>{filteredProducts.map((product) => <tr key={product._id}><td><div className="cell-primary"><div className="product-avatar"><Egg size={16} /></div><div><strong>{product.name}</strong><small>{product.code}</small></div></div></td><td><StatusPill active={product.active} /></td><td>{product.stockQty.toLocaleString("en-IN")}</td><td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td><td>{product.stockCases.toLocaleString("en-IN")}</td><td><div className="stock-meter"><span style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }} className={product.stockWeight < 50 ? "meter-low" : ""} /></div></td>{(canUpdate || canDelete) && <td className="action-cell">{canUpdate && <button className="table-action" onClick={() => onEdit(product)}>Edit</button>}{(product.active ? canDelete : canUpdate) && <button className="table-action" onClick={() => onToggle(product)}>{product.active ? "Deactivate" : "Activate"}</button>}</td>}</tr>)}</tbody>
+        </table>
+      </div>
+      {filteredProducts.length === 0 && <EmptyState title="No products found" text="Click Add Product to add a product and track purchases, sales, and stock." />}
+    </section>
+  );
 }
 
-function PartiesPage({ type, parties, search, setSearch, onAdd, onEdit, onToggle }: {
-  type: "customer" | "supplier";
+function PartiesPage({
+  partyType,
+  parties,
+  search,
+  setSearch,
+  canCreate,
+  canUpdate,
+  canDelete,
+  onAdd,
+  onEdit,
+  onToggle,
+}: {
+  partyType: "customer" | "supplier";
   parties: Party[];
   search: string;
   setSearch: (value: string) => void;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onAdd: () => void;
   onEdit: (party: Party) => void;
   onToggle: (party: Party) => void;
 }) {
-  const filtered = parties.filter((party) => `${party.name} ${party.code} ${party.mobile}`.toLowerCase().includes(search.toLowerCase()));
-  const customer = type === "customer";
-  return <><PageHeading eyebrow={customer ? "RELATIONSHIPS" : "SUPPLIERS"} title={customer ? "Customers" : "Suppliers"} subtitle={customer ? "Keep customer details and receivables in one place." : "Manage your suppliers, purchase history, and payables."} button={customer ? "Add customer" : "Add supplier"} onAdd={onAdd} /><section className="panel table-panel"><div className="table-toolbar"><SearchBox value={search} onChange={setSearch} placeholder={`Search ${customer ? "customers" : "suppliers"}...`} /><span className="result-count">{filtered.length} {customer ? "customers" : "suppliers"}</span></div><div className="responsive-table"><table><thead><tr><th>NAME</th><th>CONTACT</th><th>OPENING BALANCE</th><th>OUTSTANDING</th><th>STATUS</th><th /></tr></thead><tbody>{filtered.map((party) => <tr key={party._id}><td><div className="cell-primary"><div className={`party-avatar ${customer ? "party-customer" : "party-supplier"}`}>{initials(party.name)}</div><div><strong>{party.name}</strong><small>{party.code}</small></div></div></td><td>{party.mobile || "—"}</td><td>{money(party.openingBalance)} <span className="muted-text">{party.openingSide}</span></td><td><strong>{money(Math.abs(party.balance))}</strong> <span className="muted-text">{party.balance >= 0 ? "Dr" : "Cr"}</span></td><td><StatusPill active={party.active} /></td><td><button className="table-action" onClick={() => onEdit(party)}>Edit</button><button className="table-action" onClick={() => onToggle(party)}>{party.active ? "Deactivate" : "Activate"}</button></td></tr>)}</tbody></table></div>{filtered.length === 0 && <EmptyState title={`No ${customer ? "customers" : "suppliers"} yet`} text="Add a party to record transactions and track balances." />}</section></>;
+  const isCustomer = partyType === "customer";
+  const partyLabel = isCustomer ? "Customer" : "Supplier";
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
+
+  const filteredParties = useMemo(
+    () =>
+      parties.filter((party) => {
+        if (search && !`${party.name} ${party.code} ${party.mobile} ${party.address}`.toLowerCase().includes(search.toLowerCase())) {
+          return false;
+        }
+        if (statusFilter === "active" && !party.active) return false;
+        if (statusFilter === "inactive" && party.active) return false;
+        return true;
+      }),
+    [parties, search, statusFilter],
+  );
+
+  const hasFilters = Boolean(search || statusFilter);
+
+  return (
+    <section className="ag-table-card">
+      <div className="ag-toolbar-head">
+        <div className="ag-toolbar-left">
+          <h1>{partyLabel}</h1>
+          <span className="ag-count-pill">{filteredParties.length}</span>
+        </div>
+        <div className="ag-toolbar-actions">
+          {canCreate && (
+            <button className="button button-primary ag-primary-btn" onClick={onAdd}>
+              <Plus size={15} /> Add {partyLabel}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="ag-filter-bar">
+        <label className="ag-filter-field">
+          <span>STATUS</span>
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as "" | "active" | "inactive")}
+          >
+            <option value="">All Status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </label>
+        <div className="ag-filter-search-wrap">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name, code, mobile or address..."
+          />
+        </div>
+        {hasFilters && (
+          <button
+            type="button"
+            className="ag-reset-btn"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("");
+            }}
+          >
+            Reset All
+          </button>
+        )}
+      </div>
+
+      <div className="responsive-table ag-grid-table">
+        <table>
+          <thead>
+            <tr>
+              <th>{partyLabel.toUpperCase()}</th>
+              <th>CONTACT</th>
+              <th>ADDRESS</th>
+              <th>OPENING BALANCE</th>
+              <th>OUTSTANDING</th>
+              <th>STATUS</th>
+              {(canUpdate || canDelete) && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredParties.map((party) => (
+              <tr key={party._id}>
+                <td>
+                  <div className="cell-primary">
+                    <div className={`party-avatar ${isCustomer ? "party-customer" : "party-supplier"}`}>
+                      {initials(party.name)}
+                    </div>
+                    <div>
+                      <strong>{party.name}</strong>
+                      <small>{party.code}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>{party.mobile || "—"}</td>
+                <td>{party.address || "—"}</td>
+                <td>
+                  {money(party.openingBalance)} <span className="muted-text">{party.openingSide}</span>
+                </td>
+                <td>
+                  <strong>{money(Math.abs(party.balance))}</strong>{" "}
+                  <span className="muted-text">{party.balance >= 0 ? "Dr" : "Cr"}</span>
+                </td>
+                <td>
+                  <StatusPill active={party.active} />
+                </td>
+                {(canUpdate || canDelete) && (
+                  <td className="action-cell">
+                    {canUpdate && (
+                      <button className="table-action" onClick={() => onEdit(party)}>
+                        Edit
+                      </button>
+                    )}
+                    {(party.active ? canDelete : canUpdate) && (
+                      <button className="table-action" onClick={() => onToggle(party)}>
+                        {party.active ? "Deactivate" : "Activate"}
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filteredParties.length === 0 && (
+          <EmptyState
+            title={`No ${partyLabel.toLowerCase()} records found`}
+            text={`Click Add ${partyLabel} to add a ${partyLabel.toLowerCase()} record.`}
+          />
+        )}
+      </div>
+    </section>
+  );
 }
 
-function TransactionsPage({ section, transactions, search, setSearch, onNew, onCancel, onEdit, onView }: {
-  section: "purchase" | "sales" | "payments";
+function PartyTransactionsPage({
+  kind,
+  transactions,
+  search,
+  setSearch,
+  canCreate,
+  canEdit,
+  canCancel,
+  onNewInvoice,
+  onCancelInvoice,
+  onEditInvoice,
+  onViewInvoice,
+}: {
+  kind: "sale" | "purchase";
   transactions: Transaction[];
   search: string;
   setSearch: (value: string) => void;
-  onNew: (kind: "purchase" | "sale" | "receipt" | "payment") => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canCancel: boolean;
+  onNewInvoice: () => void;
+  onCancelInvoice: (id: string) => void;
+  onEditInvoice: (transaction: Transaction) => void;
+  onViewInvoice: (transaction: Transaction) => void;
+}) {
+  const isSale = kind === "sale";
+  const pageTitle = isSale ? "Sales" : "Purchases";
+  const txLabel = isSale ? "Sale" : "Purchase";
+  const partyLabel = isSale ? "Customer" : "Supplier";
+
+  const [invoiceTypeFilter, setInvoiceTypeFilter] = useState<"" | "Cash" | "Credit">("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  const filteredInvoices = useMemo(
+    () =>
+      transactions.filter((item) => {
+        if (search && !`${item.invoiceNo} ${item.partyName}`.toLowerCase().includes(search.toLowerCase())) {
+          return false;
+        }
+        if (invoiceTypeFilter && item.invoiceType !== invoiceTypeFilter) return false;
+        const isoDate = item.date.slice(0, 10);
+        if (fromDate && isoDate < fromDate) return false;
+        if (toDate && isoDate > toDate) return false;
+        return true;
+      }),
+    [fromDate, invoiceTypeFilter, search, toDate, transactions],
+  );
+
+  const hasFilters = Boolean(search || invoiceTypeFilter || fromDate || toDate);
+  const resetFilters = () => {
+    setSearch("");
+    setInvoiceTypeFilter("");
+    setFromDate("");
+    setToDate("");
+  };
+
+  return (
+    <section className="ag-table-card">
+      <div className="ag-toolbar-head">
+        <div className="ag-toolbar-left">
+          <h1>{pageTitle}</h1>
+          <span className="ag-count-pill">{filteredInvoices.length}</span>
+        </div>
+        <div className="ag-toolbar-actions">
+          {canCreate && (
+            <button className="button button-primary ag-primary-btn" onClick={onNewInvoice}>
+              <Plus size={15} /> Add {txLabel}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="ag-filter-bar">
+        <label className="ag-filter-field">
+          <span>TYPE</span>
+          <select
+            value={invoiceTypeFilter}
+            onChange={(event) => setInvoiceTypeFilter(event.target.value as "" | "Cash" | "Credit")}
+          >
+            <option value="">All Types</option>
+            <option value="Cash">Cash</option>
+            <option value="Credit">Credit</option>
+          </select>
+        </label>
+        <label className="ag-filter-field">
+          <span>FROM</span>
+          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+        </label>
+        <label className="ag-filter-field">
+          <span>TO</span>
+          <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+        </label>
+        <div className="ag-filter-search-wrap">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder={`Search invoice no. or ${partyLabel.toLowerCase()}...`}
+          />
+        </div>
+        {hasFilters && (
+          <button type="button" className="ag-reset-btn" onClick={resetFilters}>
+            Reset All
+          </button>
+        )}
+      </div>
+
+      <div className="ag-grid-table">
+        <TransactionTable
+          transactions={filteredInvoices}
+          onCancel={onCancelInvoice}
+          onEdit={onEditInvoice}
+          onView={onViewInvoice}
+          canEdit={canEdit}
+          canCancel={canCancel}
+          showActions
+        />
+      </div>
+    </section>
+  );
+}
+
+function TransactionsPage({ transactions, search, setSearch, canCreate, canEdit, canCancel, onNew, onCancel, onEdit, onView }: {
+  transactions: Transaction[];
+  search: string;
+  setSearch: (value: string) => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canCancel: boolean;
+  onNew: (kind: "receipt" | "payment") => void;
   onCancel: (id: string) => void;
   onEdit: (transaction: Transaction) => void;
   onView: (transaction: Transaction) => void;
 }) {
-  const purchase = section === "purchase";
-  const sales = section === "sales";
-  const title = purchase ? "Purchases" : sales ? "Sales" : "Payments";
-  const filtered = transactions.filter((item) => `${item.invoiceNo} ${item.partyName}`.toLowerCase().includes(search.toLowerCase()));
-  return <><div className="welcome-row"><div><div className="eyebrow">{purchase ? "PURCHASING" : sales ? "SALES" : "CASH & BANK"}</div><h1>{title}</h1><p>{purchase ? "Record supplier purchases and update your stock." : sales ? "Create sales invoices and follow every customer order." : "Record customer receipts and supplier payments."}</p></div><div className="welcome-actions">{section === "payments" && <button className="button button-outline" onClick={() => onNew("payment")}><Plus size={16} /> Supplier payment</button>}<button className="button button-primary" onClick={() => onNew(purchase ? "purchase" : sales ? "sale" : "receipt")}><Plus size={16} /> {purchase ? "New purchase" : sales ? "Create sale" : "Customer receipt"}</button></div></div><section className="panel table-panel"><div className="table-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search by invoice or party..." /><span className="result-count">{filtered.length} records</span></div><TransactionTable transactions={filtered} onCancel={onCancel} onEdit={onEdit} onView={onView} showActions /></section></>;
+  const [kindFilter, setKindFilter] = useState<"" | "receipt" | "payment">("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const filtered = useMemo(
+    () =>
+      transactions.filter((item) => {
+        if (search && !`${item.invoiceNo} ${item.partyName}`.toLowerCase().includes(search.toLowerCase())) {
+          return false;
+        }
+        if (kindFilter && item.kind !== kindFilter) return false;
+        const isoDate = item.date.slice(0, 10);
+        if (fromDate && isoDate < fromDate) return false;
+        if (toDate && isoDate > toDate) return false;
+        return true;
+      }),
+    [fromDate, kindFilter, search, toDate, transactions],
+  );
+  const hasFilters = Boolean(search || kindFilter || fromDate || toDate);
+
+  return (
+    <section className="ag-table-card">
+      <div className="ag-toolbar-head">
+        <div className="ag-toolbar-left">
+          <h1>Payments</h1>
+          <span className="ag-count-pill">{filtered.length}</span>
+        </div>
+        <div className="ag-toolbar-actions">
+          {canCreate && (
+            <>
+              <button className="button button-outline ag-secondary-btn" onClick={() => onNew("payment")}><Plus size={15} /> Add Supplier Payment</button>
+              <button className="button button-primary ag-primary-btn" onClick={() => onNew("receipt")}>
+                <Plus size={15} /> Add Customer Receipt
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="ag-filter-bar">
+        <label className="ag-filter-field">
+          <span>TYPE</span>
+          <select
+            value={kindFilter}
+            onChange={(event) => setKindFilter(event.target.value as "" | "receipt" | "payment")}
+          >
+            <option value="">All Types</option>
+            <option value="receipt">Customer Receipt</option>
+            <option value="payment">Supplier Payment</option>
+          </select>
+        </label>
+        <label className="ag-filter-field">
+          <span>FROM</span>
+          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+        </label>
+        <label className="ag-filter-field">
+          <span>TO</span>
+          <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+        </label>
+        <div className="ag-filter-search-wrap">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search by invoice or party..." />
+        </div>
+        {hasFilters && (
+          <button
+            type="button"
+            className="ag-reset-btn"
+            onClick={() => {
+              setSearch("");
+              setKindFilter("");
+              setFromDate("");
+              setToDate("");
+            }}
+          >
+            Reset All
+          </button>
+        )}
+      </div>
+      <div className="ag-grid-table">
+        <TransactionTable transactions={filtered} onCancel={onCancel} onEdit={onEdit} onView={onView} canEdit={canEdit} canCancel={canCancel} showActions />
+      </div>
+    </section>
+  );
 }
 
-function ReportsPage({ products, parties }: { products: Product[]; parties: Party[] }) {
+function ReportsPage({ products, parties, canExport }: { products: Product[]; parties: Party[]; canExport: boolean }) {
   const [report, setReport] = useState("stock");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -723,7 +1617,7 @@ function ReportsPage({ products, parties }: { products: Product[]; parties: Part
       {(report.includes("ledger") || report.includes("outstanding") || report.includes("register")) && <Field label="Party filter"><select value={partyId} onChange={(event) => setPartyId(event.target.value)}><option value="">{report.includes("ledger") ? "Select a party" : "All parties"}</option>{selectedParty.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field>}
       <div className="report-run"><button className="button button-primary" onClick={() => void generate()} disabled={loading}>{loading ? "Preparing…" : "Generate report"}</button></div>
     </div>{error && <div className="modal-error">{error}</div>}</section>
-    <section className="panel table-panel report-result-panel"><div className="panel-heading"><div><h2>{options.find(([value]) => value === report)?.[1]}</h2><p>{generated ? `${rows.length} rows` : "Choose filters and generate your report."}</p></div><div className="welcome-actions"><button className="button button-outline button-small" onClick={() => window.print()} disabled={!generated}><FileText size={14} /> Print</button><button className="button button-outline button-small" onClick={exportExcel} disabled={!generated || rows.length === 0}><Download size={14} /> Excel CSV</button></div></div>
+    <section className="panel table-panel report-result-panel"><div className="panel-heading"><div><h2>{options.find(([value]) => value === report)?.[1]}</h2><p>{generated ? `${rows.length} rows` : "Choose filters and generate your report."}</p></div><div className="welcome-actions"><button className="button button-outline button-small" onClick={() => window.print()} disabled={!generated}><FileText size={14} /> Print</button>{canExport && <button className="button button-outline button-small" onClick={exportExcel} disabled={!generated || rows.length === 0}><Download size={14} /> Excel CSV</button>}</div></div>
       {generated && rows.length > 0 ? <div className="responsive-table"><table><thead><tr>{Object.keys(rows[0]).filter((header) => !header.startsWith("__")).map((header) => <th key={header}>{header.toUpperCase()}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{Object.entries(row).filter(([header]) => !header.startsWith("__")).map(([header, value]) => <td key={header}>{(header === "Reference" || header === "Invoice No.") && row.__transactionId ? <button className="text-button" onClick={() => void request<Transaction>(`/transactions/${row.__transactionId}`).then(setPreviewTransaction).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load transaction"))}>{value}</button> : typeof value === "number" && /balance|amount|sales|received|purchase|paid|debit|credit|outstanding/i.test(header) ? money(value) : value}</td>)}</tr>)}</tbody></table></div> : generated ? <EmptyState title="No matching records" text="Try widening the date range or removing a filter." /> : null}
     </section>{previewTransaction && <InvoicePreview transaction={previewTransaction} party={parties.find((party) => party._id === previewTransaction.party)} onClose={() => setPreviewTransaction(null)} />}
   </>;
@@ -748,19 +1642,21 @@ function LoginPage({ onSignIn, error }: { onSignIn: (username: string, password:
   return <main className="login-screen"><form className="login-card" onSubmit={submit}><div className="brand-mark login-mark"><Egg size={25} /></div><div className="eyebrow">POULTRY FARM MANAGEMENT</div><h1>Welcome back</h1><p>Sign in to manage your farm workspace.</p><Field label="Username"><input name="username" required autoComplete="username" autoFocus /></Field><Field label="Password"><input name="password" type="password" required autoComplete="current-password" /></Field>{(formError || error) && <div className="modal-error">{formError || error}</div>}<button className="button button-primary login-submit" disabled={submitting}>{submitting ? "Signing in…" : "Sign in"}</button><small>Initial admin credentials are configured in <code>backend/.env</code>.</small></form></main>;
 }
 
-function SettingsPage({ user }: { user: User }) {
+function SettingsPage({ user, onOpenUsers }: { user: User; onOpenUsers: () => void }) {
   const [settings, setSettings] = useState<FarmSettings>({ companyName: "", address: "", mobile: "", currency: "INR", weightUnit: "KG", gstMethod: "exclusive" });
-  const [users, setUsers] = useState<(User & { active: boolean })[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const canReadSettings = can(user, "settings:read");
+  const canUpdateSettings = can(user, "settings:update");
+  const canRestoreSettings = can(user, "settings:create");
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void request<FarmSettings>("/settings").then(setSettings).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load settings"));
-      if (user.role === "admin") void request<(User & { active: boolean })[]>("/auth/users").then(setUsers).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load users"));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [user.role]);
+  }, []);
 
   async function saveCompany(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -820,34 +1716,22 @@ function SettingsPage({ user }: { user: User }) {
     }
   }
 
-  async function addUser(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    setError("");
-    try {
-      await request("/auth/users", { method: "POST", body: JSON.stringify({ username: form.get("username"), password: form.get("password"), role: form.get("role") }) });
-      setUsers(await request<(User & { active: boolean })[]>("/auth/users"));
-      formElement.reset();
-      setMessage("User created.");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not create user");
-    }
-  }
-
-  async function toggleUser(item: User & { active: boolean }) {
-    try {
-      await request(`/auth/users/${item.id}`, { method: "PATCH", body: JSON.stringify({ active: !item.active }) });
-      setUsers(await request<(User & { active: boolean })[]>("/auth/users"));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not update user");
-    }
-  }
-
-  return <><PageHeading eyebrow="FARM CONFIGURATION" title="Settings & backup" subtitle="Configure invoice details, access, and farm data backups." button="Download backup" onAdd={() => void downloadBackup()} />{message && <div className="success-bar">{message}<button onClick={() => setMessage("")}>Dismiss</button></div>}{error && <div className="alert-bar">{error}</div>}
-    <div className="settings-grid"><section className="panel settings-card"><div className="panel-heading"><div><h2>Company details</h2><p>Printed at the top of A6 sales invoices.</p></div></div><form key={`${settings.companyName}-${settings.address}-${settings.mobile}`} onSubmit={saveCompany} className="settings-form"><Field label="Business name"><input name="companyName" defaultValue={settings.companyName} required /></Field><Field label="Business mobile"><input name="mobile" defaultValue={settings.mobile} /></Field><Field label="Business address"><textarea name="address" defaultValue={settings.address} rows={3} /></Field><div className="form-grid"><Field label="Currency"><input value="INR (₹)" readOnly /></Field><Field label="Weight unit"><input value="KG" readOnly /></Field></div><button className="button button-primary" disabled={busy || user.role !== "admin"}>Save company details</button>{user.role !== "admin" && <small>Only administrators can change farm settings.</small>}</form></section>
-      <section className="panel settings-card"><div className="panel-heading"><div><h2>Backup & restore</h2><p>Download a full JSON snapshot or restore a previous backup.</p></div></div><div className="backup-card"><div className="backup-symbol"><Download size={18} /></div><div><strong>Farm data backup</strong><p>Includes products, parties, transactions and company settings.</p></div></div><div className="settings-actions"><button className="button button-outline" disabled={busy || user.role !== "admin"} onClick={() => void downloadBackup()}>Download JSON backup</button><form onSubmit={restoreBackup} className="restore-form"><Field label="Restore from backup file"><input name="backup" type="file" accept=".json,application/json" required /></Field><button className="button button-primary" disabled={busy || user.role !== "admin"}>Restore backup</button></form></div>{user.role !== "admin" && <small>Backup and restore require administrator access.</small>}</section>
-      <section className="panel settings-card users-card"><div className="panel-heading"><div><h2>User access</h2><p>Role-based access for farm staff.</p></div></div>{user.role === "admin" ? <><form className="add-user-form" onSubmit={addUser}><Field label="Username"><input name="username" required minLength={3} /></Field><Field label="Temporary password"><input name="password" type="password" required minLength={10} /></Field><Field label="Role"><select name="role"><option value="operator">Operator</option><option value="admin">Admin</option></select></Field><button className="button button-primary">Add user</button></form><div className="user-list">{users.map((item) => <div className="user-row" key={item.id}><div className="party-avatar">{initials(item.username)}</div><div><strong>{item.username}</strong><small>{item.role}</small></div><StatusPill active={item.active} /><button className="table-action" disabled={item.id === user.id} onClick={() => void toggleUser(item)}>{item.id === user.id ? "You" : item.active ? "Deactivate" : "Activate"}</button></div>)}</div></> : <p className="muted-text">Administrator access is required to manage users.</p>}</section>
+  return <><PageHeading eyebrow="FARM CONFIGURATION" title="Settings & backup" subtitle="Configure invoice details and farm data backups." button={canReadSettings ? "Download backup" : ""} onAdd={() => void downloadBackup()} />{message && <div className="success-bar">{message}<button onClick={() => setMessage("")}>Dismiss</button></div>}{error && <div className="alert-bar">{error}</div>}
+    <div className="settings-grid"><section className="panel settings-card"><div className="panel-heading"><div><h2>Company details</h2><p>Printed at the top of A6 sales invoices.</p></div></div><form key={`${settings.companyName}-${settings.address}-${settings.mobile}`} onSubmit={saveCompany} className="settings-form"><Field label="Business name"><input name="companyName" defaultValue={settings.companyName} required /></Field><Field label="Business mobile"><input name="mobile" defaultValue={settings.mobile} /></Field><Field label="Business address"><textarea name="address" defaultValue={settings.address} rows={3} /></Field><div className="form-grid"><Field label="Currency"><input value="INR (₹)" readOnly /></Field><Field label="Weight unit"><input value="KG" readOnly /></Field></div><button className="button button-primary" disabled={busy || !canUpdateSettings}>Save company details</button>{!canUpdateSettings && <small>Update permission is required to change farm settings.</small>}</form></section>
+      <section className="panel settings-card"><div className="panel-heading"><div><h2>Backup & restore</h2><p>Download a full JSON snapshot or restore a previous backup.</p></div></div><div className="backup-card"><div className="backup-symbol"><Download size={18} /></div><div><strong>Farm data backup</strong><p>Includes products, parties, transactions and company settings.</p></div></div><div className="settings-actions"><button className="button button-outline" disabled={busy || !canReadSettings} onClick={() => void downloadBackup()}>Download JSON backup</button><form onSubmit={restoreBackup} className="restore-form"><Field label="Restore from backup file"><input name="backup" type="file" accept=".json,application/json" required /></Field><button className="button button-primary" disabled={busy || !canRestoreSettings}>Restore backup</button></form></div>{(!canReadSettings || !canRestoreSettings) && <small>Backup download requires Read access; restore requires Create access.</small>}</section>
+      {can(user, "users:read") && (
+        <section className="panel settings-card users-card">
+          <div className="panel-heading">
+            <div>
+              <h2>Staff access &amp; RBAC</h2>
+              <p>Manage user accounts, assign roles, reset passwords, and review the permission matrix.</p>
+            </div>
+            <button type="button" className="button button-outline" onClick={onOpenUsers}>
+              <Shield size={14} /> Open Users &amp; Roles
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   </>;
 }
@@ -869,25 +1753,27 @@ function InvoicePreview({ transaction, party, onClose }: { transaction: Transact
 }
 
 function PageHeading({ eyebrow, title, subtitle, button, onAdd }: { eyebrow: string; title: string; subtitle: string; button: string; onAdd: () => void }) {
-  return <div className="welcome-row"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{subtitle}</p></div><button className="button button-primary" onClick={onAdd}><Plus size={16} /> {button}</button></div>;
+  return <div className="welcome-row"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{subtitle}</p></div>{button && <button className="button button-primary" onClick={onAdd}><Plus size={16} /> {button}</button>}</div>;
 }
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
   return <label className="search-box"><Search size={16} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />{value && <button type="button" onClick={() => onChange("")} aria-label="Clear search"><X size={14} /></button>}</label>;
 }
 
-function TransactionTable({ transactions, onCancel, onEdit, onView, showActions = false }: {
+function TransactionTable({ transactions, onCancel, onEdit, onView, canEdit = false, canCancel = false, showActions = false }: {
   transactions: Transaction[];
   onCancel?: (id: string) => void;
   onEdit?: (transaction: Transaction) => void;
   onView?: (transaction: Transaction) => void;
+  canEdit?: boolean;
+  canCancel?: boolean;
   showActions?: boolean;
 }) {
   const hasCancelled = transactions.some((item) => item.cancelled);
   return <div className="responsive-table"><table><thead><tr><th>TRANSACTION</th><th>PARTY</th><th>TYPE</th><th>DATE</th><th>AMOUNT</th>{hasCancelled && <th>STATUS</th>}{showActions && <th />}</tr></thead><tbody>{transactions.map((item) => {
     const incoming = item.kind === "sale" || item.kind === "receipt";
     const label = item.kind === "purchase" ? "Purchase" : item.kind === "sale" ? "Sale" : item.kind === "receipt" ? "Receipt" : "Payment";
-    return <tr key={item._id}><td><div className="cell-primary"><div className={`transaction-icon ${incoming ? "txn-green" : "txn-blue"}`}>{incoming ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</div><div><strong>{item.invoiceNo}</strong><small>{label}</small></div></div></td><td>{item.partyName || "—"}</td><td><span className={`type-pill ${item.invoiceType === "Credit" ? "type-credit" : ""}`}>{item.invoiceType ?? (item.kind === "receipt" || item.kind === "payment" ? "Payment" : "Cash")}</span></td><td>{new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(item.date))}</td><td className="amount-cell">{money(item.amount)}</td>{hasCancelled && <td>{item.cancelled ? <span className="status-pill status-inactive">Cancelled</span> : <span className="status-pill status-active">Posted</span>}</td>}{showActions && <td className="action-cell"><button className="table-action" onClick={() => onView?.(item)}>View</button>{!item.cancelled && <><button className="table-action" onClick={() => onEdit?.(item)}>Edit</button><button className="table-action danger-action" onClick={() => onCancel?.(item._id)}>Cancel</button></>}</td>}</tr>;
+    return <tr key={item._id}><td><div className="cell-primary"><div className={`transaction-icon ${incoming ? "txn-green" : "txn-blue"}`}>{incoming ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</div><div><strong>{item.invoiceNo}</strong><small>{label}</small></div></div></td><td>{item.partyName || "—"}</td><td><span className={`type-pill ${item.invoiceType === "Credit" ? "type-credit" : ""}`}>{item.invoiceType ?? (item.kind === "receipt" || item.kind === "payment" ? "Payment" : "Cash")}</span></td><td>{new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(item.date))}</td><td className="amount-cell">{money(item.amount)}</td>{hasCancelled && <td>{item.cancelled ? <span className="status-pill status-inactive">Cancelled</span> : <span className="status-pill status-active">Posted</span>}</td>}{showActions && <td className="action-cell"><button className="table-action" onClick={() => onView?.(item)}>View</button>{!item.cancelled && <>{canEdit && <button className="table-action" onClick={() => onEdit?.(item)}>Edit</button>}{canCancel && <button className="table-action danger-action" onClick={() => onCancel?.(item._id)}>Cancel</button>}</>}</td>}</tr>;
   })}</tbody></table>{transactions.length === 0 && <EmptyState title="No transactions found" text="Your saved transactions will appear here." />}</div>;
 }
 
@@ -897,58 +1783,6 @@ function StatusPill({ active }: { active: boolean }) {
 
 function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><div className="empty-icon"><FileText size={20} /></div><strong>{title}</strong><p>{text}</p></div>;
-}
-
-function EntryModal({ kind, products, customers, suppliers, editingProduct, editingParty, editingTransaction, onClose, onSave }: {
-  kind: "purchase" | "sale" | "receipt" | "payment" | "product" | "customer" | "supplier";
-  products: Product[];
-  customers: Party[];
-  suppliers: Party[];
-  editingProduct: Product | null;
-  editingParty: Party | null;
-  editingTransaction: Transaction | null;
-  onClose: () => void;
-  onSave: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
-}) {
-  const [rows, setRows] = useState(() => editingTransaction?.lines?.map((_, index) => index) ?? [0]);
-  const productEntry = kind === "product";
-  const partyEntry = kind === "customer" || kind === "supplier";
-  const invoice = kind === "purchase" || kind === "sale";
-  const editing = Boolean(editingProduct || editingParty || editingTransaction);
-  const heading = productEntry ? `${editing ? "Edit" : "Add"} product` : partyEntry ? `${editing ? "Edit" : "Add"} ${kind}` : kind === "purchase" ? `${editing ? "Edit" : "New"} purchase` : kind === "sale" ? `${editing ? "Edit" : "Create"} sale` : kind === "receipt" ? `${editing ? "Edit" : "Record"} customer receipt` : `${editing ? "Edit" : "Record"} supplier payment`;
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setSaveError("");
-    try {
-      await onSave(event);
-    } catch (reason) {
-      setSaveError(reason instanceof Error ? reason.message : "Could not save this entry");
-    } finally {
-      setSaving(false);
-    }
-  }
-  const partyOptions = (kind === "sale" || kind === "receipt" ? customers : suppliers)
-    .filter((party) => party.active || party._id === editingTransaction?.party);
-
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className={`entry-modal ${invoice ? "invoice-modal" : ""}`} onSubmit={submit}><div className="modal-heading"><div><div className="eyebrow">{productEntry ? "PRODUCT MASTER" : partyEntry ? "PARTY MASTER" : "FARM TRANSACTION"}</div><h2>{heading}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-    {productEntry && <div className="form-grid"><Field label="Product name"><input name="name" required placeholder="e.g. Broiler chicken" defaultValue={editingProduct?.name ?? ""} autoFocus /></Field></div>}
-    {partyEntry && <div className="form-grid"><Field label="Name"><input name="name" required placeholder={`Enter ${kind} name`} defaultValue={editingParty?.name ?? ""} autoFocus /></Field><Field label="Mobile number"><input name="mobile" placeholder="+91 00000 00000" defaultValue={editingParty?.mobile ?? ""} /></Field><Field label="Address" full><input name="address" placeholder="Street, city, state" defaultValue={editingParty?.address ?? ""} /></Field><Field label="Opening balance"><input name="openingBalance" type="number" min="0" step="0.01" defaultValue={editingParty?.openingBalance ?? 0} /></Field><Field label="Balance side"><select name="openingSide" defaultValue={editingParty?.openingSide ?? (kind === "customer" ? "Dr" : "Cr")}><option value="Dr">Dr — Receivable</option><option value="Cr">Cr — Payable</option></select></Field></div>}
-    {invoice && <>
-      <div className="form-grid"><Field label="Date"><input name="date" type="date" defaultValue={editingTransaction?.date.slice(0, 10) ?? new Date().toISOString().slice(0, 10)} required /></Field><Field label={kind === "purchase" ? "Supplier" : "Customer"}><select name="party" required defaultValue={editingTransaction?.party ?? ""}><option value="" disabled>Select {kind === "purchase" ? "supplier" : "customer"}</option>{partyOptions.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field><Field label="Invoice type"><select name="invoiceType" defaultValue={editingTransaction?.invoiceType ?? "Cash"}><option>Cash</option><option>Credit</option></select></Field>{kind === "purchase" && <Field label="Supplier invoice no."><input name="invoiceNo" required placeholder="Enter invoice number" defaultValue={editingTransaction?.invoiceNo ?? ""} /></Field>}</div>
-      <div className="modal-section-label"><strong>Items</strong><span>Amount is calculated using weight × rate</span></div>
-      {rows.map((row, index) => {
-        const line = editingTransaction?.lines?.[index];
-        return <div className="item-input-row" key={row}><Field label="Product"><select name={`product-${index}`} required defaultValue={line?.product ?? ""}><option value="" disabled>Select product</option>{products.filter((product) => product.active || product._id === line?.product).map((product) => <option value={product._id} key={product._id}>{product.name}{product.active ? "" : " (Inactive)"}</option>)}</select></Field><Field label="Qty"><input name={`qty-${index}`} type="number" min="0" step="1" defaultValue={line?.qty ?? 1} required /></Field><Field label="Weight (kg)"><input name={`weight-${index}`} type="number" min="0.01" step="0.01" defaultValue={line?.weight ?? 1} required /></Field><Field label="Rate / kg"><input name={`rate-${index}`} type="number" min="0" step="0.01" defaultValue={line?.rate ?? 0} required /></Field><Field label="GST %"><input name={`gst-${index}`} type="number" min="0" step="0.01" defaultValue={line?.gst ?? 0} /></Field><Field label="Cases"><input name={`cases-${index}`} type="number" min="0" step="1" defaultValue={line?.cases ?? 0} /></Field>{rows.length > 1 && <button type="button" className="remove-row" onClick={() => setRows((current) => current.filter((value) => value !== row))} aria-label="Remove item"><X size={16} /></button>}</div>;
-      })}
-      <input type="hidden" name="rowIndices" value={rows.join(",")} /><button type="button" className="add-line-button" onClick={() => setRows((current) => [...current, Math.max(...current) + 1])}><Plus size={14} /> Add another item</button>
-      <div className="form-grid charges-grid"><Field label="Freight charges"><input name="freight" type="number" min="0" step="0.01" defaultValue={editingTransaction?.freight ?? 0} /></Field><Field label="Other charges"><input name="otherCharges" type="number" min="0" step="0.01" defaultValue={editingTransaction?.otherCharges ?? 0} /></Field></div>
-    </>}
-    {!invoice && !productEntry && !partyEntry && <div className="form-grid"><Field label="Date"><input name="date" type="date" defaultValue={editingTransaction?.date.slice(0, 10) ?? new Date().toISOString().slice(0, 10)} required /></Field><Field label={kind === "receipt" ? "Customer" : "Supplier"}><select name="party" required defaultValue={editingTransaction?.party ?? ""}><option value="" disabled>Select {kind === "receipt" ? "customer" : "supplier"}</option>{partyOptions.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field><Field label="Amount"><input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" defaultValue={editingTransaction?.amount ?? ""} /></Field><Field label="Payment mode"><select name="paymentMode" defaultValue={editingTransaction?.paymentMode || "Cash"}><option>Cash</option><option>Bank transfer</option><option>UPI</option><option>Cheque</option></select></Field><Field label="Reference / remarks" full><input name="reference" placeholder="Optional reference" defaultValue={editingTransaction?.reference ?? ""} /></Field></div>}
-    {saveError && <div className="modal-error">{saveError}</div>}<div className="modal-footer"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : productEntry ? "Save product" : partyEntry ? `Save ${kind}` : invoice ? "Save invoice" : "Save payment"}</button></div>
-  </form></div>;
 }
 
 function Field({ label, children, full = false }: { label: string; children: React.ReactNode; full?: boolean }) {
