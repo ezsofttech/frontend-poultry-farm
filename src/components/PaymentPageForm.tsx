@@ -3,6 +3,7 @@
 import { ArrowLeft, ClipboardCheck, Wallet } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
 import { money, Party, request, Transaction } from "@/lib/farm";
+import { NumericInput } from "@/components/NumericInput";
 
 export type PaymentPrefill = {
   partyId: string;
@@ -237,12 +238,9 @@ export function PaymentPageForm({
             <div className="form-grid-2">
               <label className="field field-full">
                 <span>Amount (₹) *</span>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
+                <NumericInput
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
+                  onValueChange={(_, raw) => setAmount(raw)}
                   placeholder="0.00"
                   required
                 />

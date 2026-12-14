@@ -3,6 +3,7 @@
 import { ArrowLeft, ClipboardCheck, Wallet } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { money, Party, request } from "@/lib/farm";
+import { NumericInput } from "@/components/NumericInput";
 
 type PartyPageFormProps = {
   partyType: "customer" | "supplier";
@@ -148,12 +149,10 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
             <div className="form-grid-2">
               <label className="field">
                 <span>Opening Balance</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <NumericInput
                   value={openingBalance}
-                  onChange={(event) => setOpeningBalance(Number(event.target.value) || 0)}
+                  placeholder="0.00"
+                  onValueChange={(val) => setOpeningBalance(val)}
                 />
               </label>
               <label className="field">

@@ -30,6 +30,7 @@ import {
   Transaction,
   User,
 } from "@/lib/farm";
+import { NumericInput } from "@/components/NumericInput";
 
 type PartyInvoicePageFormProps = {
   kind: "sale" | "purchase";
@@ -639,17 +640,15 @@ export function PartyInvoicePageForm({
             </label>
             <label className="field">
               <span>Opening Balance</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
+              <NumericInput
                 value={draft.newParty.openingBalance}
-                onChange={(event) =>
+                placeholder="0.00"
+                onValueChange={(openingBalance) =>
                   setDraft((current) => ({
                     ...current,
                     newParty: {
                       ...current.newParty,
-                      openingBalance: Number(event.target.value) || 0,
+                      openingBalance,
                     },
                   }))
                 }
@@ -727,51 +726,41 @@ export function PartyInvoicePageForm({
                       </select>
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
+                      <NumericInput
+                        allowDecimal={false}
                         value={line.qty}
-                        onChange={(event) => updateLine(line.key, { qty: Number(event.target.value) })}
-                        required
+                        placeholder="0"
+                        onValueChange={(qty) => updateLine(line.key, { qty })}
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.01"
+                      <NumericInput
                         value={line.weight}
-                        onChange={(event) => updateLine(line.key, { weight: Number(event.target.value) })}
+                        placeholder="0.00"
+                        onValueChange={(weight) => updateLine(line.key, { weight })}
                         required
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
+                      <NumericInput
                         value={line.rate}
-                        onChange={(event) => updateLine(line.key, { rate: Number(event.target.value) })}
-                        required
+                        placeholder="0.00"
+                        onValueChange={(rate) => updateLine(line.key, { rate })}
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
+                      <NumericInput
                         value={line.gst}
-                        onChange={(event) => updateLine(line.key, { gst: Number(event.target.value) })}
+                        placeholder="0"
+                        onValueChange={(gst) => updateLine(line.key, { gst })}
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
+                      <NumericInput
+                        allowDecimal={false}
                         value={line.cases}
-                        onChange={(event) => updateLine(line.key, { cases: Number(event.target.value) })}
+                        placeholder="0"
+                        onValueChange={(cases) => updateLine(line.key, { cases })}
                       />
                     </td>
                     <td className="amount-cell text-right">{money(lineAmount)}</td>
@@ -800,23 +789,19 @@ export function PartyInvoicePageForm({
         <div className="drawer-charges-inputs">
           <label className="field">
             <span>Freight Charges</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
+            <NumericInput
               value={draft.freight}
-              onChange={(event) => setDraft((current) => ({ ...current, freight: Number(event.target.value) }))}
+              placeholder="0.00"
+              onValueChange={(freight) => setDraft((current) => ({ ...current, freight }))}
             />
           </label>
           <label className="field">
             <span>Other Charges</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
+            <NumericInput
               value={draft.otherCharges}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, otherCharges: Number(event.target.value) }))
+              placeholder="0.00"
+              onValueChange={(otherCharges) =>
+                setDraft((current) => ({ ...current, otherCharges }))
               }
             />
           </label>

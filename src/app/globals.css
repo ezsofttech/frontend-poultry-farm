@@ -194,6 +194,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .field input:focus, .field select:focus { border-color: #5f9a6d; box-shadow: 0 0 0 3px #4e8d5b1a; }
 .field input:disabled, .field select:disabled, .field input[readonly] { background: #f6f8f6; color: #6c786f; cursor: not-allowed; }
 .field input::placeholder { color: #a3aba5; font-size: 12.5px; }
+.numeric-input { font-variant-numeric: tabular-nums; }
 .field-full { grid-column: 1 / -1; }
 .modal-section-label { align-items: baseline; border-bottom: 1px solid #edf0ed; display: flex; justify-content: space-between; margin: 20px 0 10px; padding-bottom: 8px; }
 .modal-section-label strong { color: #48554b; font-size: 11px; }
@@ -343,8 +344,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .drawer-items-table th { background: #f7faf7; border-bottom: 1px solid #e6ebe6; border-right: 1px solid #eef1ee; color: #6d7970; font-size: 9.5px; font-weight: 700; letter-spacing: .5px; padding: 9px 10px; position: sticky; top: 0; z-index: 1; }
 .drawer-items-table td { border-bottom: 1px solid #eef1ee; border-right: 1px solid #f2f4f2; padding: 8px 9px; }
 .drawer-items-table td:first-child { min-width: 190px; }
-.drawer-items-table input, .drawer-items-table select { background: #fff; border: 1px solid #dfe5df; border-radius: 7px; color: #36433a; font-size: 12px; height: 34px; outline: 0; padding: 0 8px; width: 100%; }
+.drawer-items-table input, .drawer-items-table select { background: #fff; border: 1px solid #dfe5df; border-radius: 7px; color: #36433a; font-size: 12.5px; height: 35px; outline: 0; padding: 0 9px; transition: border-color .15s, box-shadow .15s, background-color .15s; width: 100%; }
+.drawer-items-table input:hover:not(:disabled):not(:focus), .drawer-items-table select:hover:not(:disabled):not(:focus) { border-color: #c2cec4; }
 .drawer-items-table input:focus, .drawer-items-table select:focus { border-color: #5f9a6d; box-shadow: 0 0 0 2px #4e8d5b1a; }
+.drawer-items-table input::placeholder { color: #a3aba5; font-size: 12px; }
 .drawer-row-delete { align-items: center; background: transparent; border: 0; border-radius: 5px; color: #b26d61; display: inline-flex; height: 30px; justify-content: center; width: 30px; }
 .drawer-row-delete:hover { background: #faefed; color: #9c4a3c; }
 .text-right { text-align: right !important; }
