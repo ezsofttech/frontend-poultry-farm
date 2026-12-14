@@ -67,6 +67,15 @@ export function PaymentPageForm({
     [partyId, partyOptions],
   );
 
+  const totalTypeOutstanding = useMemo(
+    () =>
+      parties.reduce(
+        (sum, party) => sum + Math.max(0, isReceipt ? party.balance : -party.balance),
+        0,
+      ),
+    [isReceipt, parties],
+  );
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -137,7 +146,18 @@ export function PaymentPageForm({
           )}
           <span className="session-pill">
             <Wallet size={12} />
-            <span>{isReceipt ? "Receipt Entry" : "Payment Entry"}</span>
+            {selectedParty ? (
+              <span>
+                {partyLabel} Outstanding:{" "}
+                <strong>
+                  {money(Math.abs(selectedParty.balance))} {selectedParty.balance >= 0 ? "Dr" : "Cr"}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Total {partyLabel} Outstanding: <strong>{money(totalTypeOutstanding)}</strong>
+              </span>
+            )}
           </span>
         </div>
       </div>

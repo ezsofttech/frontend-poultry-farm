@@ -1586,6 +1586,8 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
       setRows(output);
       setGenerated(true);
     } catch (reason) {
+      setRows([]);
+      setGenerated(false);
       setError(reason instanceof Error ? reason.message : "Could not generate report");
     } finally {
       setLoading(false);
@@ -1608,17 +1610,52 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
     URL.revokeObjectURL(url);
   }
 
+  const emptyReportCopy: Record<string, { title: string; text: string }> = {
+    stock: {
+      title: "No stock records found",
+      text: "No products matched the selected filters. Add a product or clear the product filter.",
+    },
+    "customer-ledger": {
+      title: "No customer ledger records found",
+      text: "No ledger entries matched this customer and date range.",
+    },
+    "supplier-ledger": {
+      title: "No supplier ledger records found",
+      text: "No ledger entries matched this supplier and date range.",
+    },
+    "customer-outstanding": {
+      title: "No customer outstanding records found",
+      text: "There are no customer records matching the selected filters yet.",
+    },
+    "supplier-outstanding": {
+      title: "No supplier outstanding records found",
+      text: "There are no supplier records matching the selected filters yet.",
+    },
+    "sales-register": {
+      title: "No sales records found",
+      text: "No sales invoices matched the selected date range or customer filter.",
+    },
+    "purchase-register": {
+      title: "No purchase records found",
+      text: "No purchase invoices matched the selected date range or supplier filter.",
+    },
+  };
+  const emptyReport = emptyReportCopy[report] ?? {
+    title: "No matching records found",
+    text: "Try widening the date range or removing a filter.",
+  };
+
   return <><div className="welcome-row report-welcome"><div><div className="eyebrow">INSIGHTS & RECORDS</div><h1>Reports</h1><p>Run filtered stock, ledger, outstanding, and transaction reports.</p></div></div>
     <section className="panel report-filter-panel"><div className="form-grid report-filter-grid">
-      <Field label="Report"><select value={report} onChange={(event) => { setReport(event.target.value); setPartyId(""); setProductId(""); setGenerated(false); }}><optgroup label="Stock & ledgers">{options.slice(0, 3).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Outstanding">{options.slice(3, 5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Registers">{options.slice(5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup></select></Field>
-      <Field label="From date (optional)"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
-      <Field label={report === "stock" ? "As of / to date" : "To date"}><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
-      {report === "stock" && <Field label="Product filter"><select value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">All products</option>{products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}</select></Field>}
-      {(report.includes("ledger") || report.includes("outstanding") || report.includes("register")) && <Field label="Party filter"><select value={partyId} onChange={(event) => setPartyId(event.target.value)}><option value="">{report.includes("ledger") ? "Select a party" : "All parties"}</option>{selectedParty.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field>}
+      <Field label="Report"><select value={report} onChange={(event) => { setReport(event.target.value); setPartyId(""); setProductId(""); setError(""); setRows([]); setGenerated(false); }}><optgroup label="Stock & ledgers">{options.slice(0, 3).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Outstanding">{options.slice(3, 5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Registers">{options.slice(5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup></select></Field>
+      <Field label="From date (optional)"><input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setError(""); }} /></Field>
+      <Field label={report === "stock" ? "As of / to date" : "To date"}><input type="date" value={to} onChange={(event) => { setTo(event.target.value); setError(""); }} /></Field>
+      {report === "stock" && <Field label="Product filter"><select value={productId} onChange={(event) => { setProductId(event.target.value); setError(""); }}><option value="">All products</option>{products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}</select></Field>}
+      {(report.includes("ledger") || report.includes("outstanding") || report.includes("register")) && <Field label="Party filter"><select value={partyId} onChange={(event) => { setPartyId(event.target.value); setError(""); }}><option value="">{report.includes("ledger") ? "Select a party" : "All parties"}</option>{selectedParty.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field>}
       <div className="report-run"><button className="button button-primary" onClick={() => void generate()} disabled={loading}>{loading ? "Preparing…" : "Generate report"}</button></div>
     </div>{error && <div className="modal-error">{error}</div>}</section>
     <section className="panel table-panel report-result-panel"><div className="panel-heading"><div><h2>{options.find(([value]) => value === report)?.[1]}</h2><p>{generated ? `${rows.length} rows` : "Choose filters and generate your report."}</p></div><div className="welcome-actions"><button className="button button-outline button-small" onClick={() => window.print()} disabled={!generated}><FileText size={14} /> Print</button>{canExport && <button className="button button-outline button-small" onClick={exportExcel} disabled={!generated || rows.length === 0}><Download size={14} /> Excel CSV</button>}</div></div>
-      {generated && rows.length > 0 ? <div className="responsive-table"><table><thead><tr>{Object.keys(rows[0]).filter((header) => !header.startsWith("__")).map((header) => <th key={header}>{header.toUpperCase()}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{Object.entries(row).filter(([header]) => !header.startsWith("__")).map(([header, value]) => <td key={header}>{(header === "Reference" || header === "Invoice No.") && row.__transactionId ? <button className="text-button" onClick={() => void request<Transaction>(`/transactions/${row.__transactionId}`).then(setPreviewTransaction).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load transaction"))}>{value}</button> : typeof value === "number" && /balance|amount|sales|received|purchase|paid|debit|credit|outstanding/i.test(header) ? money(value) : value}</td>)}</tr>)}</tbody></table></div> : generated ? <EmptyState title="No matching records" text="Try widening the date range or removing a filter." /> : null}
+      {generated && rows.length > 0 ? <div className="responsive-table"><table><thead><tr>{Object.keys(rows[0]).filter((header) => !header.startsWith("__")).map((header) => <th key={header}>{header.toUpperCase()}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{Object.entries(row).filter(([header]) => !header.startsWith("__")).map(([header, value]) => <td key={header}>{(header === "Reference" || header === "Invoice No.") && row.__transactionId ? <button className="text-button" onClick={() => void request<Transaction>(`/transactions/${row.__transactionId}`).then(setPreviewTransaction).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load transaction"))}>{value}</button> : typeof value === "number" && /balance|amount|sales|received|purchase|paid|debit|credit|outstanding/i.test(header) ? money(value) : value}</td>)}</tr>)}</tbody></table></div> : generated ? <EmptyState title={emptyReport.title} text={emptyReport.text} /> : null}
     </section>{previewTransaction && <InvoicePreview transaction={previewTransaction} party={parties.find((party) => party._id === previewTransaction.party)} onClose={() => setPreviewTransaction(null)} />}
   </>;
 }

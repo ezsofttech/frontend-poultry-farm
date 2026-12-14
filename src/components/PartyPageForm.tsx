@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ClipboardCheck, UserCheck } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, Wallet } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { money, Party, request } from "@/lib/farm";
 
@@ -73,8 +73,22 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
         </div>
         <div className="ag-toolbar-actions">
           <span className="session-pill">
-            <UserCheck size={12} />
-            <span>{editing ? `Code: ${editingParty?.code}` : `${label} Master`}</span>
+            <Wallet size={12} />
+            {editing && editingParty ? (
+              <span>
+                {label} Outstanding:{" "}
+                <strong>
+                  {money(Math.abs(editingParty.balance))} {editingParty.balance >= 0 ? "Dr" : "Cr"}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Opening Outstanding:{" "}
+                <strong>
+                  {money(Number(openingBalance) || 0)} {openingSide}
+                </strong>
+              </span>
+            )}
           </span>
         </div>
       </div>

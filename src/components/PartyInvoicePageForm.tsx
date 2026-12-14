@@ -4,12 +4,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ClipboardCheck,
-  Clock3,
   Plus,
   RotateCcw,
   Trash2,
   UserCheck,
   UserPlus,
+  Wallet,
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -49,52 +49,49 @@ function buildInitialDraft(
   userId: string,
   parties: Party[],
   editingTransaction: Transaction | null,
-): { draft: PartyInvoiceDraft; restored: boolean } {
+): PartyInvoiceDraft {
   if (editingTransaction) {
     return {
-      restored: false,
-      draft: {
-        version: 2,
-        sessionId: `edit-${editingTransaction._id}`,
-        idempotencyKey: "",
-        partyMode: "existing",
-        selectedPartyId: editingTransaction.party ?? "",
-        createdParty: null,
-        newParty: {
-          name: "",
-          mobile: "",
-          address: "",
-          openingBalance: 0,
-          openingSide: kind === "sale" ? "Dr" : "Cr",
-        },
-        invoiceNo: editingTransaction.invoiceNo ?? "",
-        date: editingTransaction.date.slice(0, 10),
-        invoiceType: editingTransaction.invoiceType ?? "Cash",
-        freight: editingTransaction.freight ?? 0,
-        otherCharges: editingTransaction.otherCharges ?? 0,
-        lines: editingTransaction.lines?.length
-          ? editingTransaction.lines.map((line, index) => ({
-              key: index,
-              product: line.product,
-              qty: line.qty,
-              weight: line.weight,
-              rate: line.rate,
-              gst: line.gst,
-              cases: line.cases,
-            }))
-          : [createEmptyInvoiceLine(0)],
-        updatedAt: new Date().toISOString(),
+      version: 2,
+      sessionId: `edit-${editingTransaction._id}`,
+      idempotencyKey: "",
+      partyMode: "existing",
+      selectedPartyId: editingTransaction.party ?? "",
+      createdParty: null,
+      newParty: {
+        name: "",
+        mobile: "",
+        address: "",
+        openingBalance: 0,
+        openingSide: kind === "sale" ? "Dr" : "Cr",
       },
+      invoiceNo: editingTransaction.invoiceNo ?? "",
+      date: editingTransaction.date.slice(0, 10),
+      invoiceType: editingTransaction.invoiceType ?? "Cash",
+      freight: editingTransaction.freight ?? 0,
+      otherCharges: editingTransaction.otherCharges ?? 0,
+      lines: editingTransaction.lines?.length
+        ? editingTransaction.lines.map((line, index) => ({
+            key: index,
+            product: line.product,
+            qty: line.qty,
+            weight: line.weight,
+            rate: line.rate,
+            gst: line.gst,
+            cases: line.cases,
+          }))
+        : [createEmptyInvoiceLine(0)],
+      updatedAt: new Date().toISOString(),
     };
   }
 
   const saved = loadInvoiceSessionDraft(kind, userId);
   if (saved && hasMeaningfulInvoiceDraft(saved)) {
-    return { restored: true, draft: saved };
+    return saved;
   }
 
   const defaultMode = parties.filter((party) => party.active).length === 0 ? "new" : "existing";
-  return { restored: false, draft: createEmptyInvoiceDraft(kind, defaultMode) };
+  return createEmptyInvoiceDraft(kind, defaultMode);
 }
 
 export function PartyInvoicePageForm({
@@ -114,15 +111,13 @@ export function PartyInvoicePageForm({
 
   const canCreateParty = can(user, isSale ? "customers:create" : "suppliers:create");
 
-  const [initialState] = useState(() => {
+  const [draft, setDraft] = useState<PartyInvoiceDraft>(() => {
     const initial = buildInitialDraft(kind, user.id, parties, editingTransaction);
-    if (!canCreateParty && initial.draft.partyMode === "new") {
-      initial.draft.partyMode = "existing";
+    if (!canCreateParty && initial.partyMode === "new") {
+      initial.partyMode = "existing";
     }
     return initial;
   });
-  const [draft, setDraft] = useState<PartyInvoiceDraft>(initialState.draft);
-  const [restoredSession, setRestoredSession] = useState(initialState.restored);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -156,6 +151,15 @@ export function PartyInvoicePageForm({
     }
     return null;
   }, [draft.createdParty, draft.partyMode, draft.selectedPartyId, selectableParties]);
+
+  const totalTypeOutstanding = useMemo(
+    () =>
+      parties.reduce(
+        (sum, party) => sum + Math.max(0, isSale ? party.balance : -party.balance),
+        0,
+      ),
+    [isSale, parties],
+  );
 
   const totals = useMemo(() => {
     let taxable = 0;
@@ -228,7 +232,6 @@ export function PartyInvoicePageForm({
     const defaultMode = parties.filter((party) => party.active).length === 0 ? "new" : "existing";
     clearInvoiceSessionDraft(kind, user.id);
     setDraft(createEmptyInvoiceDraft(kind, defaultMode));
-    setRestoredSession(false);
     setError("");
   }
 
@@ -367,19 +370,28 @@ export function PartyInvoicePageForm({
           </div>
         </div>
         <div className="ag-toolbar-actions">
-          {!editing && (
-            <span className="session-pill">
-              <Clock3 size={12} />
+          <span className="session-pill">
+            <Wallet size={12} />
+            {selectedParty ? (
               <span>
-                Session: <strong>{user.username}</strong>
-                {restoredSession
-                  ? " · Restored"
-                  : hasMeaningfulInvoiceDraft(draft)
-                    ? " · Auto-saved"
-                    : ""}
+                {partyLabel} Outstanding:{" "}
+                <strong>
+                  {money(Math.abs(selectedParty.balance))} {selectedParty.balance >= 0 ? "Dr" : "Cr"}
+                </strong>
               </span>
-            </span>
-          )}
+            ) : !editing && draft.partyMode === "new" ? (
+              <span>
+                Opening Outstanding:{" "}
+                <strong>
+                  {money(Number(draft.newParty.openingBalance) || 0)} {draft.newParty.openingSide}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Total {partyLabel} Outstanding: <strong>{money(totalTypeOutstanding)}</strong>
+              </span>
+            )}
+          </span>
           {!editing && hasMeaningfulInvoiceDraft(draft) && (
             <button type="button" className="button button-outline button-small" onClick={resetDraft}>
               <RotateCcw size={12} /> Reset

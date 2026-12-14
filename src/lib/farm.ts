@@ -568,14 +568,19 @@ export type Section =
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = typeof window !== "undefined" ? window.localStorage.getItem("featherledger-token") : null;
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new Error("Unable to connect to the server. Please check that the backend service is running and try again.");
+  }
   if (response.status === 401 && path !== "/auth/login" && typeof window !== "undefined") {
     window.localStorage.removeItem("featherledger-token");
     window.localStorage.removeItem("featherledger-user");
