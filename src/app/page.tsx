@@ -22,7 +22,6 @@ import {
   Shield,
   ShoppingBasket,
   ShoppingCart,
-  Sprout,
   Truck,
   Users,
   Wallet,
@@ -671,11 +670,6 @@ export default function Home() {
           <div className="brand-mark"><Egg size={23} strokeWidth={2.2} /></div>
           <div><strong>Feather<span>Ledger</span></strong><small>FARM MANAGEMENT</small></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18} /></button>
-        </div>
-        <div className="farm-switcher">
-          <div className="farm-avatar"><Sprout size={18} /></div>
-          <div className="farm-switcher-copy"><strong>Greenfield Poultry</strong><small>Farm workspace</small></div>
-          <ChevronDown size={16} className="muted-icon" />
         </div>
         <nav className="side-nav-groups" aria-label="Primary navigation">
           {visibleNavGroups.map((group) => (

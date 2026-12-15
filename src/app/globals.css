@@ -22,16 +22,13 @@ button, input, select { font: inherit; }
 button { cursor: pointer; }
 .app-shell { display: flex; height: 100vh; overflow: hidden; }
 .sidebar { background: #fff; border-right: 1px solid #ecefeb; display: flex; flex-direction: column; flex: 0 0 244px; height: 100vh; overflow-y: auto; padding: 16px 14px 12px; position: relative; z-index: 30; }
-.brand { align-items: center; display: flex; gap: 10px; height: 43px; padding: 0 8px; }
+.brand { align-items: center; display: flex; gap: 10px; height: 43px; margin-bottom: 18px; padding: 0 8px; }
 .brand-mark { align-items: center; background: #eaf3ec; border-radius: 12px; color: var(--green); display: flex; height: 39px; justify-content: center; width: 39px; }
 .brand strong { color: #26352b; display: block; font-size: 16px; letter-spacing: -.5px; line-height: 18px; }
 .brand strong span { color: var(--green); }
 .brand small { color: #929b95; display: block; font-size: 8px; font-weight: 700; letter-spacing: 1.15px; margin-top: 3px; }
-.farm-switcher { align-items: center; background: #f8faf8; border: 1px solid #edf0ed; border-radius: 10px; display: flex; gap: 10px; margin: 16px 1px 18px; padding: 10px 9px; }
-.farm-avatar { align-items: center; background: #e9f2eb; border-radius: 8px; color: #4a805b; display: flex; height: 34px; justify-content: center; width: 34px; }
-.farm-switcher-copy { flex: 1; min-width: 0; }
-.farm-switcher-copy strong, .profile-copy strong { color: #37433b; display: block; font-size: 11px; font-weight: 650; }
-.farm-switcher-copy small, .profile-copy small { color: #929b95; display: block; font-size: 10px; margin-top: 4px; }
+.profile-copy strong { color: #37433b; display: block; font-size: 11px; font-weight: 650; }
+.profile-copy small { color: #929b95; display: block; font-size: 10px; margin-top: 4px; }
 .muted-icon { color: #98a09a; flex-shrink: 0; }
 .side-nav-groups { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
 .nav-group { display: flex; flex-direction: column; }
