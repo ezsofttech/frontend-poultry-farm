@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   Menu,
   Plus,
+  Printer,
   Search,
   Settings2,
   Shield,
@@ -63,6 +64,7 @@ import {
 import { normalizePathname, parseSectionFromPath, sectionToPath } from "@/lib/routes";
 import { normalizeMobileNumber, validateMobileNumber } from "@/lib/mobile";
 import { sequentialFormProps } from "@/lib/formNavigation";
+import { printReportDocument, ReportPrintColumn, ReportPrintFilter, ReportPrintRow } from "@/lib/reportPrint";
 
 type NavItem = {
   label: string;
@@ -1600,6 +1602,30 @@ function TransactionsPage({ transactions, search, setSearch, canCreate, canEdit,
   );
 }
 
+function isReportMoneyColumn(header: string) {
+  return /balance|amount|sales|received|purchase|paid|debit|credit|outstanding/i.test(header);
+}
+
+function isReportNumericColumn(header: string) {
+  return isReportMoneyColumn(header) || /qty|weight|cases/i.test(header);
+}
+
+function getReportColumnAlign(header: string): "left" | "right" | "center" {
+  if (header === "Status") return "center";
+  if (isReportNumericColumn(header)) return "right";
+  return "left";
+}
+
+function formatReportValue(header: string, value: string | number | undefined): string {
+  if (value === undefined || value === "") return "—";
+  if (typeof value === "number") {
+    if (isReportMoneyColumn(header)) return money(value);
+    if (/weight/i.test(header)) return Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    return Number(value).toLocaleString("en-IN");
+  }
+  return String(value);
+}
+
 function ReportsPage({ products, parties, canExport }: { products: Product[]; parties: Party[]; canExport: boolean }) {
   const [report, setReport] = useState("stock");
   const [from, setFrom] = useState("");
@@ -1611,6 +1637,32 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
   const [error, setError] = useState("");
   const [generated, setGenerated] = useState(false);
   const [previewTransaction, setPreviewTransaction] = useState<Transaction | null>(null);
+  const [settings, setSettings] = useState<FarmSettings>({
+    companyName: "Poultry Farm",
+    address: "",
+    mobile: "",
+    currency: "INR",
+    weightUnit: "KG",
+    gstMethod: "exclusive",
+  });
+  const [appliedMeta, setAppliedMeta] = useState<{
+    report: string;
+    title: string;
+    filters: ReportPrintFilter[];
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void request<FarmSettings>("/settings")
+      .then((loaded) => {
+        if (active) setSettings(loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const options = [
     ["stock", "Stock report"],
     ["customer-ledger", "Customer ledger"],
@@ -1623,6 +1675,8 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
   const selectedParty = report.startsWith("customer") || report === "sales-register"
     ? parties.filter((party) => party.type === "customer")
     : parties.filter((party) => party.type === "supplier");
+
+  const activeReportTitle = options.find(([value]) => value === report)?.[1] ?? "Report";
 
   async function generate() {
     setLoading(true);
@@ -1675,7 +1729,15 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
           `/reports/ledger/${partyId}${query.size ? `?${query}` : ""}`,
         );
         output = [
-          { Date: from || "Opening", Reference: "Opening balance", Debit: Math.max(0, ledger.openingBalance), Credit: Math.max(0, -ledger.openingBalance), Balance: ledger.openingBalance },
+          {
+            Date: from || "Opening",
+            Reference: "Opening balance",
+            Type: "",
+            Debit: Math.max(0, ledger.openingBalance),
+            Credit: Math.max(0, -ledger.openingBalance),
+            Balance: ledger.openingBalance,
+            __isSummary: 1,
+          },
           ...ledger.entries.map((entry) => ({
             Date: new Date(entry.date).toLocaleDateString("en-IN"),
             Reference: entry.invoiceNo,
@@ -1685,7 +1747,15 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
             Balance: entry.balance,
             __transactionId: entry._id,
           })),
-          { Date: to || "Closing", Reference: "Closing balance", Debit: "", Credit: "", Balance: ledger.closingBalance } as unknown as Record<string, string | number>,
+          {
+            Date: to || "Closing",
+            Reference: "Closing balance",
+            Type: "",
+            Debit: "",
+            Credit: "",
+            Balance: ledger.closingBalance,
+            __isSummary: 1,
+          } as unknown as Record<string, string | number>,
         ];
       } else if (report.endsWith("outstanding")) {
         const type = report.startsWith("customer") ? "customer" : "supplier";
@@ -1723,15 +1793,94 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
           __transactionId: item._id,
         }));
       }
+
+      const filters: ReportPrintFilter[] = [
+        { label: "From", value: from || "Beginning" },
+        { label: report === "stock" ? "As of / To" : "To", value: to || "Latest" },
+      ];
+      if (report === "stock") {
+        const selectedProd = products.find((item) => item._id === productId);
+        filters.push({ label: "Product", value: selectedProd ? `${selectedProd.name} (${selectedProd.code})` : "All products" });
+      } else {
+        const chosenParty = parties.find((item) => item._id === partyId);
+        filters.push({
+          label: report.startsWith("customer") || report === "sales-register" ? "Customer" : "Supplier",
+          value: chosenParty ? `${chosenParty.name} (${chosenParty.code})` : "All parties",
+        });
+      }
+
       setRows(output);
+      setAppliedMeta({ report, title: activeReportTitle, filters });
       setGenerated(true);
     } catch (reason) {
       setRows([]);
+      setAppliedMeta(null);
       setGenerated(false);
       setError(reason instanceof Error ? reason.message : "Could not generate report");
     } finally {
       setLoading(false);
     }
+  }
+
+  const columns: ReportPrintColumn[] = useMemo(() => {
+    if (!rows.length) return [];
+    return Object.keys(rows[0])
+      .filter((header) => !header.startsWith("__"))
+      .map((header) => ({
+        key: header,
+        label: header,
+        align: getReportColumnAlign(header),
+      }));
+  }, [rows]);
+
+  const totalsRow: Record<string, string> | undefined = useMemo(() => {
+    if (!rows.length || !columns.length) return undefined;
+    if (appliedMeta?.report.endsWith("ledger")) return undefined;
+
+    const totals: Record<string, string> = {};
+    let hasNumericTotal = false;
+
+    columns.forEach((col, index) => {
+      if (index === 0) {
+        totals[col.key] = "Total";
+        return;
+      }
+      if (isReportNumericColumn(col.key) && col.key !== "Opening balance") {
+        const sum = rows.reduce((acc, row) => {
+          const val = row[col.key];
+          return typeof val === "number" ? acc + val : acc;
+        }, 0);
+        totals[col.key] = formatReportValue(col.key, sum);
+        hasNumericTotal = true;
+      } else {
+        totals[col.key] = "";
+      }
+    });
+
+    return hasNumericTotal ? totals : undefined;
+  }, [appliedMeta, columns, rows]);
+
+  function handlePrint() {
+    if (!generated || !rows.length || !columns.length) return;
+    const printRows: ReportPrintRow[] = rows.map((row) => {
+      const cells: Record<string, string> = {};
+      for (const col of columns) {
+        cells[col.key] = formatReportValue(col.key, row[col.key]);
+      }
+      return {
+        cells,
+        isSummary: row.__isSummary === 1,
+      };
+    });
+
+    printReportDocument({
+      title: appliedMeta?.title ?? activeReportTitle,
+      company: settings,
+      filters: appliedMeta?.filters ?? [],
+      columns,
+      rows: printRows,
+      totals: totalsRow,
+    });
   }
 
   function exportExcel() {
@@ -1785,18 +1934,165 @@ function ReportsPage({ products, parties, canExport }: { products: Product[]; pa
     text: "Try widening the date range or removing a filter.",
   };
 
-  return <><div className="welcome-row report-welcome"><div><div className="eyebrow">INSIGHTS & RECORDS</div><h1>Reports</h1><p>Run filtered stock, ledger, outstanding, and transaction reports.</p></div></div>
-    <section className="panel report-filter-panel"><div className="form-grid report-filter-grid">
-      <Field label="Report"><select value={report} onChange={(event) => { setReport(event.target.value); setPartyId(""); setProductId(""); setError(""); setRows([]); setGenerated(false); }}><optgroup label="Stock & ledgers">{options.slice(0, 3).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Outstanding">{options.slice(3, 5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup><optgroup label="Registers">{options.slice(5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup></select></Field>
-      <Field label="From date (optional)"><input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setError(""); }} /></Field>
-      <Field label={report === "stock" ? "As of / to date" : "To date"}><input type="date" value={to} onChange={(event) => { setTo(event.target.value); setError(""); }} /></Field>
-      {report === "stock" && <Field label="Product filter"><select value={productId} onChange={(event) => { setProductId(event.target.value); setError(""); }}><option value="">All products</option>{products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}</select></Field>}
-      {(report.includes("ledger") || report.includes("outstanding") || report.includes("register")) && <Field label="Party filter"><select value={partyId} onChange={(event) => { setPartyId(event.target.value); setError(""); }}><option value="">{report.includes("ledger") ? "Select a party" : "All parties"}</option>{selectedParty.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field>}
-      <div className="report-run"><button className="button button-primary" onClick={() => void generate()} disabled={loading}>{loading ? "Preparing…" : "Generate report"}</button></div>
-    </div>{error && <div className="modal-error">{error}</div>}</section>
-    <section className="panel table-panel report-result-panel"><div className="panel-heading"><div><h2>{options.find(([value]) => value === report)?.[1]}</h2><p>{generated ? `${rows.length} rows` : "Choose filters and generate your report."}</p></div><div className="welcome-actions"><button className="button button-outline button-small" onClick={() => window.print()} disabled={!generated}><FileText size={14} /> Print</button>{canExport && <button className="button button-outline button-small" onClick={exportExcel} disabled={!generated || rows.length === 0}><Download size={14} /> Excel CSV</button>}</div></div>
-      {generated && rows.length > 0 ? <div className="responsive-table"><table><thead><tr>{Object.keys(rows[0]).filter((header) => !header.startsWith("__")).map((header) => <th key={header}>{header.toUpperCase()}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{Object.entries(row).filter(([header]) => !header.startsWith("__")).map(([header, value]) => <td key={header}>{(header === "Reference" || header === "Invoice No.") && row.__transactionId ? <button className="text-button" onClick={() => void request<Transaction>(`/transactions/${row.__transactionId}`).then(setPreviewTransaction).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load transaction"))}>{value}</button> : typeof value === "number" && /balance|amount|sales|received|purchase|paid|debit|credit|outstanding/i.test(header) ? money(value) : value}</td>)}</tr>)}</tbody></table></div> : generated ? <EmptyState title={emptyReport.title} text={emptyReport.text} /> : null}
-    </section>{previewTransaction && <InvoicePreview transaction={previewTransaction} party={parties.find((party) => party._id === previewTransaction.party)} onClose={() => setPreviewTransaction(null)} />}
+  return <>
+    <div className="welcome-row report-welcome">
+      <div>
+        <div className="eyebrow">INSIGHTS &amp; RECORDS</div>
+        <h1>Reports</h1>
+        <p>Run filtered stock, ledger, outstanding, and transaction reports.</p>
+      </div>
+    </div>
+
+    <section className="panel report-filter-panel report-filter-card">
+      <div className="form-grid report-filter-grid">
+        <Field label="Report">
+          <select value={report} onChange={(event) => { setReport(event.target.value); setPartyId(""); setProductId(""); setError(""); setRows([]); setAppliedMeta(null); setGenerated(false); }}>
+            <optgroup label="Stock & ledgers">{options.slice(0, 3).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup>
+            <optgroup label="Outstanding">{options.slice(3, 5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup>
+            <optgroup label="Registers">{options.slice(5).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</optgroup>
+          </select>
+        </Field>
+        <Field label="From date (optional)"><input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setError(""); }} /></Field>
+        <Field label={report === "stock" ? "As of / to date" : "To date"}><input type="date" value={to} onChange={(event) => { setTo(event.target.value); setError(""); }} /></Field>
+        {report === "stock" && <Field label="Product filter"><select value={productId} onChange={(event) => { setProductId(event.target.value); setError(""); }}><option value="">All products</option>{products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}</select></Field>}
+        {(report.includes("ledger") || report.includes("outstanding") || report.includes("register")) && <Field label="Party filter"><select value={partyId} onChange={(event) => { setPartyId(event.target.value); setError(""); }}><option value="">{report.includes("ledger") ? "Select a party" : "All parties"}</option>{selectedParty.map((party) => <option value={party._id} key={party._id}>{party.name}</option>)}</select></Field>}
+        <div className="report-run"><button className="button button-primary" onClick={() => void generate()} disabled={loading}>{loading ? "Preparing…" : "Generate report"}</button></div>
+      </div>
+      {error && <div className="modal-error">{error}</div>}
+    </section>
+
+    <section className="ag-table-card report-result-card">
+      <div className="ag-toolbar-head report-result-head">
+        <div className="report-result-title-group">
+          <div className="ag-toolbar-left">
+            <h2>{appliedMeta?.title ?? activeReportTitle}</h2>
+            <span className="ag-count-pill">
+              {generated ? `${rows.length} ${rows.length === 1 ? "row" : "rows"}` : "Ready"}
+            </span>
+          </div>
+          {generated && appliedMeta && (
+            <div className="report-meta-chips">
+              {appliedMeta.filters.map((filterItem) => (
+                <span key={filterItem.label} className="report-meta-chip">
+                  <strong>{filterItem.label}:</strong> {filterItem.value}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="ag-toolbar-actions">
+          <button
+            type="button"
+            className="button button-outline ag-secondary-btn"
+            onClick={handlePrint}
+            disabled={!generated || rows.length === 0}
+          >
+            <Printer size={14} /> Print
+          </button>
+          {canExport && (
+            <button
+              type="button"
+              className="button button-outline ag-secondary-btn"
+              onClick={exportExcel}
+              disabled={!generated || rows.length === 0}
+            >
+              <Download size={14} /> Excel CSV
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!generated ? (
+        <EmptyState
+          title="No report generated yet"
+          text="Choose your report type and optional date or party filters above, then click Generate report."
+        />
+      ) : rows.length > 0 ? (
+        <div className="responsive-table ag-grid-table report-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={
+                      col.align === "right"
+                        ? "text-right"
+                        : col.align === "center"
+                          ? "text-center"
+                          : undefined
+                    }
+                  >
+                    {col.label.toUpperCase()}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index} className={row.__isSummary === 1 ? "report-summary-row" : undefined}>
+                  {columns.map((col) => {
+                    const value = row[col.key];
+                    const alignClass =
+                      col.align === "right"
+                        ? "text-right num-cell"
+                        : col.align === "center"
+                          ? "text-center"
+                          : undefined;
+                    return (
+                      <td key={col.key} className={alignClass}>
+                        {(col.key === "Reference" || col.key === "Invoice No.") && row.__transactionId ? (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() =>
+                              void request<Transaction>(`/transactions/${row.__transactionId}`)
+                                .then(setPreviewTransaction)
+                                .catch((reason) =>
+                                  setError(reason instanceof Error ? reason.message : "Could not load transaction"),
+                                )
+                            }
+                          >
+                            {value}
+                          </button>
+                        ) : col.key === "Status" ? (
+                          <StatusPill active={value === "Active"} />
+                        ) : (
+                          formatReportValue(col.key, value)
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+            {totalsRow && (
+              <tfoot>
+                <tr className="report-totals-row">
+                  {columns.map((col) => (
+                    <td
+                      key={col.key}
+                      className={
+                        col.align === "right"
+                          ? "text-right num-cell"
+                          : col.align === "center"
+                            ? "text-center"
+                            : undefined
+                      }
+                    >
+                      {totalsRow[col.key] ?? ""}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      ) : (
+        <EmptyState title={emptyReport.title} text={emptyReport.text} />
+      )}
+    </section>
+    {previewTransaction && <InvoicePreview transaction={previewTransaction} party={parties.find((party) => party._id === previewTransaction.party)} onClose={() => setPreviewTransaction(null)} />}
   </>;
 }
 
@@ -1929,6 +2225,17 @@ function InvoicePreview({ transaction, party, onClose }: { transaction: Transact
       void request<FarmSettings>("/settings").then(setSettings).catch((reason) => setLoadError(reason instanceof Error ? reason.message : "Could not load invoice settings"));
     }, 0);
     return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    document.body.classList.add("invoice-print-active");
+    const pageStyle = document.createElement("style");
+    pageStyle.id = "invoice-a6-page-rule";
+    pageStyle.textContent = "@media print { @page { size: 105mm 148mm; margin: 5mm; } }";
+    document.head.appendChild(pageStyle);
+    return () => {
+      document.body.classList.remove("invoice-print-active");
+      pageStyle.remove();
+    };
   }, []);
   const lines = transaction.lines ?? [];
   const gstTotal = lines.reduce((sum, line) => sum + line.gstAmount, 0);
