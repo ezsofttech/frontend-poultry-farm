@@ -46,10 +46,21 @@ type PartyInvoicePageFormProps = {
 
 const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
+function getDefaultPartyMode(
+  kind: "sale" | "purchase",
+  parties: Party[],
+  canCreateParty: boolean,
+): "existing" | "new" {
+  if (!canCreateParty) return "existing";
+  if (kind === "sale") return "new";
+  return parties.filter((party) => party.active).length === 0 ? "new" : "existing";
+}
+
 function buildInitialDraft(
   kind: "sale" | "purchase",
   userId: string,
   parties: Party[],
+  canCreateParty: boolean,
   editingTransaction: Transaction | null,
 ): PartyInvoiceDraft {
   if (editingTransaction) {
@@ -92,7 +103,7 @@ function buildInitialDraft(
     return saved;
   }
 
-  const defaultMode = parties.filter((party) => party.active).length === 0 ? "new" : "existing";
+  const defaultMode = getDefaultPartyMode(kind, parties, canCreateParty);
   return createEmptyInvoiceDraft(kind, defaultMode);
 }
 
@@ -114,7 +125,7 @@ export function PartyInvoicePageForm({
   const canCreateParty = can(user, isSale ? "customers:create" : "suppliers:create");
 
   const [draft, setDraft] = useState<PartyInvoiceDraft>(() => {
-    const initial = buildInitialDraft(kind, user.id, parties, editingTransaction);
+    const initial = buildInitialDraft(kind, user.id, parties, canCreateParty, editingTransaction);
     if (!canCreateParty && initial.partyMode === "new") {
       initial.partyMode = "existing";
     }
@@ -255,7 +266,7 @@ export function PartyInvoicePageForm({
   }
 
   function resetDraft() {
-    const defaultMode = parties.filter((party) => party.active).length === 0 ? "new" : "existing";
+    const defaultMode = getDefaultPartyMode(kind, parties, canCreateParty);
     clearInvoiceSessionDraft(kind, user.id);
     setDraft(createEmptyInvoiceDraft(kind, defaultMode));
     setError("");
