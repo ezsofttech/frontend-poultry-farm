@@ -316,6 +316,14 @@ tbody tr:last-child td { border-bottom: 0; }
 .balance-preview-strip small { color: #6f7d73; font-size: 10.5px; font-weight: 500; }
 .balance-preview-strip-muted { background: #f8faf8; border-color: #e6ece6; }
 .balance-preview-strip-muted strong { color: #6e7b72; font-size: 11.5px; font-weight: 550; }
+.detail-kv-grid { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.detail-kv-item { background: #fbfcfb; border: 1px solid #ecf0ec; border-radius: 9px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; }
+.detail-kv-item span { color: #7e8a81; font-size: 10px; font-weight: 650; letter-spacing: .4px; text-transform: uppercase; }
+.detail-kv-item strong { color: #2b382f; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.detail-kv-full { grid-column: 1 / -1; }
+.detail-summary-grid { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.detail-warn-text { color: #a86425 !important; }
+.detail-ok-text { color: #276841 !important; }
 .drawer-form-layout { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .drawer-form-header { background: #fbfcfb; border-bottom: 1px solid #e6ebe6; flex-shrink: 0; padding: 16px 22px; }
 .drawer-section-bar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 11px; }
@@ -420,7 +428,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .table-panel { padding-left: 12px; padding-right: 12px; }
   .ag-toolbar-head, .ag-filter-bar { padding: 12px 14px; }
   .drawer-header, .drawer-form-header, .drawer-items-header, .drawer-charges-bar, .drawer-footer, .drawer-body, .full-sale-form .ag-toolbar-head { padding-left: 14px; padding-right: 14px; }
-  .sale-header-grid, .drawer-charges-inputs, .form-grid-2 { grid-template-columns: 1fr; max-width: none; }
+  .sale-header-grid, .drawer-charges-inputs, .form-grid-2, .detail-kv-grid, .detail-summary-grid { grid-template-columns: 1fr; max-width: none; }
   .full-form-body { padding: 14px; }
   .form-card-section { padding: 16px; }
   .field-span-2 { grid-column: auto; }

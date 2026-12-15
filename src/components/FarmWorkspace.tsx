@@ -33,8 +33,10 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { MobileInput } from "@/components/MobileInput";
 import { PartyInvoicePageForm } from "@/components/PartyInvoicePageForm";
 import { PartyPageForm } from "@/components/PartyPageForm";
+import { PartyViewPage } from "@/components/PartyViewPage";
 import { PaymentPageForm, PaymentPrefill } from "@/components/PaymentPageForm";
 import { ProductPageForm } from "@/components/ProductPageForm";
+import { ProductViewPage } from "@/components/ProductViewPage";
 import { ProfilePasswordModal } from "@/components/ProfilePasswordModal";
 import { UserPageForm } from "@/components/UserPageForm";
 import { UsersPage } from "@/components/UsersPage";
@@ -162,6 +164,8 @@ export function FarmWorkspace() {
   const [invoiceFormNonce, setInvoiceFormNonce] = useState(0);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editingParty, setEditingParty] = useState<Party | null>(null);
+  const [viewingProductId, setViewingProductId] = useState<string | null>(null);
+  const [viewingPartyId, setViewingPartyId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [previewTransaction, setPreviewTransaction] = useState<Transaction | null>(null);
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
@@ -236,6 +240,8 @@ export function FarmWorkspace() {
     setUserFormOpen(false);
     setEditingProduct(null);
     setEditingParty(null);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingTransaction(null);
     setEditingManagedUser(null);
     setSearch("");
@@ -283,6 +289,8 @@ export function FarmWorkspace() {
       setPaymentPrefill(null);
       setProductFormOpen(false);
       setUserFormOpen(false);
+      setViewingProductId(null);
+      setViewingPartyId(null);
       setProfileOpen(false);
       setError("Your session expired. Sign in again to continue where you left off.");
     };
@@ -391,12 +399,31 @@ export function FarmWorkspace() {
     setPaymentFormKind(null);
     setPaymentPrefill(null);
     setUserFormOpen(false);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingParty(null);
     setEditingTransaction(null);
     setEditingManagedUser(null);
     setEditingProduct(product);
     navigateToSection("products");
     setProductFormOpen(true);
+    setMobileNav(false);
+  }
+
+  function openProductView(product: Product) {
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
+    setViewingPartyId(null);
+    setViewingProductId(product._id);
+    navigateToSection("products");
     setMobileNav(false);
   }
 
@@ -407,6 +434,8 @@ export function FarmWorkspace() {
     setPaymentPrefill(null);
     setProductFormOpen(false);
     setUserFormOpen(false);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingProduct(null);
     setEditingParty(null);
     setEditingTransaction(null);
@@ -432,6 +461,8 @@ export function FarmWorkspace() {
     setPaymentPrefill(null);
     setProductFormOpen(false);
     setUserFormOpen(false);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingProduct(null);
     setEditingTransaction(null);
     setEditingManagedUser(null);
@@ -441,12 +472,31 @@ export function FarmWorkspace() {
     setMobileNav(false);
   }
 
+  function openPartyView(type: "customer" | "supplier", party: Party) {
+    setInvoiceFormKind(null);
+    setPartyFormType(null);
+    setPaymentFormKind(null);
+    setPaymentPrefill(null);
+    setProductFormOpen(false);
+    setUserFormOpen(false);
+    setEditingProduct(null);
+    setEditingParty(null);
+    setEditingTransaction(null);
+    setEditingManagedUser(null);
+    setViewingProductId(null);
+    setViewingPartyId(party._id);
+    navigateToSection(type === "customer" ? "customers" : "suppliers");
+    setMobileNav(false);
+  }
+
   function openPaymentForm(kind: "receipt" | "payment", transaction: Transaction | null = null) {
     if (transaction ? !can(user, "payments:update") : !can(user, "payments:create")) return;
     setInvoiceFormKind(null);
     setPartyFormType(null);
     setProductFormOpen(false);
     setUserFormOpen(false);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingProduct(null);
     setEditingParty(null);
     setEditingManagedUser(null);
@@ -464,6 +514,8 @@ export function FarmWorkspace() {
     setPaymentFormKind(null);
     setPaymentPrefill(null);
     setProductFormOpen(false);
+    setViewingProductId(null);
+    setViewingPartyId(null);
     setEditingProduct(null);
     setEditingParty(null);
     setEditingTransaction(null);
@@ -811,15 +863,36 @@ export function FarmWorkspace() {
               loading={loading}
             />
           )}
-          {effectiveSection === "products" &&
-            (productFormOpen ? (
-              <ProductPageForm
-                key={`product-${editingProduct?._id ?? "new"}`}
-                editingProduct={editingProduct}
-                onBack={closeProductForm}
-                onSaved={handleProductSaved}
-              />
-            ) : (
+          {effectiveSection === "products" && (() => {
+            if (productFormOpen) {
+              return (
+                <ProductPageForm
+                  key={`product-${editingProduct?._id ?? "new"}`}
+                  editingProduct={editingProduct}
+                  onBack={closeProductForm}
+                  onSaved={handleProductSaved}
+                />
+              );
+            }
+            const viewingProduct = viewingProductId
+              ? products.find((item) => item._id === viewingProductId) ?? null
+              : null;
+            if (viewingProduct) {
+              return (
+                <ProductViewPage
+                  key={`product-view-${viewingProduct._id}`}
+                  product={viewingProduct}
+                  transactions={transactions}
+                  canUpdate={can(user, "products:update")}
+                  canDelete={can(user, "products:delete")}
+                  onBack={() => setViewingProductId(null)}
+                  onEdit={(product) => openProductForm(product)}
+                  onToggle={toggleProduct}
+                  onViewTransaction={viewTransaction}
+                />
+              );
+            }
+            return (
               <ProductsPage
                 products={searchedProducts}
                 search={search}
@@ -828,10 +901,12 @@ export function FarmWorkspace() {
                 canUpdate={can(user, "products:update")}
                 canDelete={can(user, "products:delete")}
                 onAdd={() => openProductForm(null)}
+                onView={(product) => openProductView(product)}
                 onEdit={(product) => openProductForm(product)}
                 onToggle={toggleProduct}
               />
-            ))}
+            );
+          })()}
           {(effectiveSection === "customers" || effectiveSection === "suppliers") && (() => {
             const activePartyType = effectiveSection === "customers" ? "customer" : "supplier";
             const prefix = activePartyType === "customer" ? "customers" : "suppliers";
@@ -846,6 +921,24 @@ export function FarmWorkspace() {
                 />
               );
             }
+            const viewingParty = viewingPartyId
+              ? parties.find((item) => item._id === viewingPartyId && item.type === activePartyType) ?? null
+              : null;
+            if (viewingParty) {
+              return (
+                <PartyViewPage
+                  key={`${activePartyType}-view-${viewingParty._id}`}
+                  party={viewingParty}
+                  transactions={transactions}
+                  canUpdate={can(user, `${prefix}:update`)}
+                  canDelete={can(user, `${prefix}:delete`)}
+                  onBack={() => setViewingPartyId(null)}
+                  onEdit={(party) => openPartyForm(activePartyType, party)}
+                  onToggle={toggleParty}
+                  onViewTransaction={viewTransaction}
+                />
+              );
+            }
             return (
               <PartiesPage
                 key={activePartyType}
@@ -857,6 +950,7 @@ export function FarmWorkspace() {
                 canUpdate={can(user, `${prefix}:update`)}
                 canDelete={can(user, `${prefix}:delete`)}
                 onAdd={() => openPartyForm(activePartyType, null)}
+                onView={(party) => openPartyView(activePartyType, party)}
                 onEdit={(party) => openPartyForm(activePartyType, party)}
                 onToggle={toggleParty}
               />
@@ -1050,7 +1144,7 @@ function StatCard({ label, value, change, icon: Icon, tone }: { label: string; v
   return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={18} /></div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-change">{change}</span></div>;
 }
 
-function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDelete, onAdd, onEdit, onToggle }: {
+function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDelete, onAdd, onView, onEdit, onToggle }: {
   products: Product[];
   search: string;
   setSearch: (value: string) => void;
@@ -1058,6 +1152,7 @@ function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDe
   canUpdate: boolean;
   canDelete: boolean;
   onAdd: () => void;
+  onView: (product: Product) => void;
   onEdit: (product: Product) => void;
   onToggle: (product: Product) => void;
 }) {
@@ -1118,8 +1213,8 @@ function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDe
       </div>
       <div className="responsive-table ag-grid-table">
         <table>
-          <thead><tr><th>PRODUCT</th><th>STATUS</th><th>QTY</th><th>WEIGHT</th><th>CASES</th><th>STOCK LEVEL</th>{(canUpdate || canDelete) && <th />}</tr></thead>
-          <tbody>{filteredProducts.map((product) => <tr key={product._id}><td><div className="cell-primary"><div className="product-avatar"><Egg size={16} /></div><div><strong>{product.name}</strong><small>{product.code}</small></div></div></td><td><StatusPill active={product.active} /></td><td>{product.stockQty.toLocaleString("en-IN")}</td><td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td><td>{product.stockCases.toLocaleString("en-IN")}</td><td><div className="stock-meter"><span style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }} className={product.stockWeight < 50 ? "meter-low" : ""} /></div></td>{(canUpdate || canDelete) && <td className="action-cell">{canUpdate && <button className="table-action" onClick={() => onEdit(product)}>Edit</button>}{(product.active ? canDelete : canUpdate) && <button className="table-action" onClick={() => onToggle(product)}>{product.active ? "Deactivate" : "Activate"}</button>}</td>}</tr>)}</tbody>
+          <thead><tr><th>PRODUCT</th><th>STATUS</th><th>QTY</th><th>WEIGHT</th><th>CASES</th><th>STOCK LEVEL</th><th /></tr></thead>
+          <tbody>{filteredProducts.map((product) => <tr key={product._id}><td><div className="cell-primary"><div className="product-avatar"><Egg size={16} /></div><div><strong>{product.name}</strong><small>{product.code}</small></div></div></td><td><StatusPill active={product.active} /></td><td>{product.stockQty.toLocaleString("en-IN")}</td><td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td><td>{product.stockCases.toLocaleString("en-IN")}</td><td><div className="stock-meter"><span style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }} className={product.stockWeight < 50 ? "meter-low" : ""} /></div></td><td className="action-cell"><button className="table-action" onClick={() => onView(product)}>View</button>{canUpdate && <button className="table-action" onClick={() => onEdit(product)}>Edit</button>}{(product.active ? canDelete : canUpdate) && <button className="table-action" onClick={() => onToggle(product)}>{product.active ? "Deactivate" : "Activate"}</button>}</td></tr>)}</tbody>
         </table>
       </div>
       {filteredProducts.length === 0 && <EmptyState title="No products found" text="Click Add Product to add a product and track purchases, sales, and stock." />}
@@ -1136,6 +1231,7 @@ function PartiesPage({
   canUpdate,
   canDelete,
   onAdd,
+  onView,
   onEdit,
   onToggle,
 }: {
@@ -1147,6 +1243,7 @@ function PartiesPage({
   canUpdate: boolean;
   canDelete: boolean;
   onAdd: () => void;
+  onView: (party: Party) => void;
   onEdit: (party: Party) => void;
   onToggle: (party: Party) => void;
 }) {
@@ -1228,7 +1325,7 @@ function PartiesPage({
               <th>OPENING BALANCE</th>
               <th>OUTSTANDING</th>
               <th>STATUS</th>
-              {(canUpdate || canDelete) && <th />}
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -1257,20 +1354,21 @@ function PartiesPage({
                 <td>
                   <StatusPill active={party.active} />
                 </td>
-                {(canUpdate || canDelete) && (
-                  <td className="action-cell">
-                    {canUpdate && (
-                      <button className="table-action" onClick={() => onEdit(party)}>
-                        Edit
-                      </button>
-                    )}
-                    {(party.active ? canDelete : canUpdate) && (
-                      <button className="table-action" onClick={() => onToggle(party)}>
-                        {party.active ? "Deactivate" : "Activate"}
-                      </button>
-                    )}
-                  </td>
-                )}
+                <td className="action-cell">
+                  <button className="table-action" onClick={() => onView(party)}>
+                    View
+                  </button>
+                  {canUpdate && (
+                    <button className="table-action" onClick={() => onEdit(party)}>
+                      Edit
+                    </button>
+                  )}
+                  {(party.active ? canDelete : canUpdate) && (
+                    <button className="table-action" onClick={() => onToggle(party)}>
+                      {party.active ? "Deactivate" : "Activate"}
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
