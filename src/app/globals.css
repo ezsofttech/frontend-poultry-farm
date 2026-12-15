@@ -34,7 +34,7 @@ button { cursor: pointer; }
 .nav-group { display: flex; flex-direction: column; }
 .nav-caption { color: #a0a7a2; font-size: 9px; font-weight: 700; letter-spacing: 1.1px; margin: 0 11px 6px; }
 .side-nav { display: grid; gap: 3px; }
-.nav-item { align-items: center; background: transparent; border: 0; border-radius: 8px; color: #737d76; display: flex; gap: 12px; height: 36px; padding: 0 11px; text-align: left; transition: background .15s, color .15s; width: 100%; }
+.nav-item { align-items: center; background: transparent; border: 0; border-radius: 8px; color: #737d76; cursor: pointer; display: flex; gap: 12px; height: 36px; padding: 0 11px; text-align: left; text-decoration: none; transition: background .15s, color .15s; width: 100%; }
 .nav-item span { flex: 1; font-size: 12px; }
 .nav-item:hover { background: #f5f8f5; color: #315d3d; }
 .nav-item.nav-active { background: #edf5ef; color: #286341; font-weight: 650; }
