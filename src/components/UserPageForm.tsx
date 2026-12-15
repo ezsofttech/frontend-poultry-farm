@@ -19,6 +19,7 @@ import {
   TOTAL_PERMISSIONS_COUNT,
   User,
 } from "@/lib/farm";
+import { sequentialFormProps } from "@/lib/formNavigation";
 
 type UserPageFormProps = {
   editingUser: ManagedUser | null;
@@ -190,10 +191,10 @@ export function UserPageForm({
   }
 
   return (
-    <form className="ag-table-card full-sale-form form-shell-wide" onSubmit={handleSubmit}>
+    <form className="ag-table-card full-sale-form form-shell-wide" onSubmit={handleSubmit} {...sequentialFormProps}>
       <div className="ag-toolbar-head">
         <div className="ag-toolbar-left">
-          <button type="button" className="button button-outline button-small" onClick={onBack}>
+          <button type="button" className="button button-outline button-small" onClick={onBack} tabIndex={-1}>
             <ArrowLeft size={14} /> Back
           </button>
           <div>
@@ -318,6 +319,7 @@ export function UserPageForm({
                     type="button"
                     className={`mode-tab ${permissionMode === "role" ? "mode-tab-active" : ""}`}
                     onClick={() => handleModeChange("role")}
+                    tabIndex={-1}
                   >
                     <Shield size={12} /> Role Default
                   </button>
@@ -325,19 +327,20 @@ export function UserPageForm({
                     type="button"
                     className={`mode-tab ${permissionMode === "custom" ? "mode-tab-active" : ""}`}
                     onClick={() => handleModeChange("custom")}
+                    tabIndex={-1}
                   >
                     <SlidersHorizontal size={12} /> Custom Access
                   </button>
                 </div>
                 <div className="rbac-access-quick-actions">
-                  <button type="button" className="table-action" onClick={selectAllPermissions}>
+                  <button type="button" className="table-action" onClick={selectAllPermissions} tabIndex={-1}>
                     Grant all
                   </button>
-                  <button type="button" className="table-action" onClick={clearAllPermissions}>
+                  <button type="button" className="table-action" onClick={clearAllPermissions} tabIndex={-1}>
                     Clear all
                   </button>
                   {permissionMode === "custom" && (
-                    <button type="button" className="table-action" onClick={resetToRoleDefaults}>
+                    <button type="button" className="table-action" onClick={resetToRoleDefaults} tabIndex={-1}>
                       <RotateCcw size={11} style={{ display: "inline", marginRight: 3 }} />
                       Reset to {selectedRoleDef.label}
                     </button>
@@ -373,7 +376,7 @@ export function UserPageForm({
             </span>
           </div>
           <div className="drawer-footer-actions">
-            <button type="button" className="button button-outline" onClick={onBack} disabled={saving}>
+            <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
             <button type="submit" className="button button-primary" disabled={saving}>

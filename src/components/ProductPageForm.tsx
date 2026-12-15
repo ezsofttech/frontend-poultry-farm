@@ -3,6 +3,7 @@
 import { ArrowLeft, ClipboardCheck, Egg } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { Product, request } from "@/lib/farm";
+import { sequentialFormProps } from "@/lib/formNavigation";
 
 type ProductPageFormProps = {
   editingProduct: Product | null;
@@ -46,10 +47,11 @@ export function ProductPageForm({ editingProduct, onBack, onSaved }: ProductPage
     <form
       className={`ag-table-card full-sale-form ${editing ? "form-shell-medium" : "form-shell-narrow"}`}
       onSubmit={handleSubmit}
+      {...sequentialFormProps}
     >
       <div className="ag-toolbar-head">
         <div className="ag-toolbar-left">
-          <button type="button" className="button button-outline button-small" onClick={onBack}>
+          <button type="button" className="button button-outline button-small" onClick={onBack} tabIndex={-1}>
             <ArrowLeft size={14} /> Back
           </button>
           <div>
@@ -133,7 +135,7 @@ export function ProductPageForm({ editingProduct, onBack, onSaved }: ProductPage
             </span>
           </div>
           <div className="drawer-footer-actions">
-            <button type="button" className="button button-outline" onClick={onBack} disabled={saving}>
+            <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
             <button type="submit" className="button button-primary" disabled={saving}>

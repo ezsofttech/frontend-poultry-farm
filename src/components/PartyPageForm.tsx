@@ -3,6 +3,7 @@
 import { ArrowLeft, ClipboardCheck, Wallet } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { money, Party, request } from "@/lib/farm";
+import { sequentialFormProps } from "@/lib/formNavigation";
 import { NumericInput } from "@/components/NumericInput";
 
 type PartyPageFormProps = {
@@ -62,10 +63,10 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
   }
 
   return (
-    <form className="ag-table-card full-sale-form form-shell-medium" onSubmit={handleSubmit}>
+    <form className="ag-table-card full-sale-form form-shell-medium" onSubmit={handleSubmit} {...sequentialFormProps}>
       <div className="ag-toolbar-head">
         <div className="ag-toolbar-left">
-          <button type="button" className="button button-outline button-small" onClick={onBack}>
+          <button type="button" className="button button-outline button-small" onClick={onBack} tabIndex={-1}>
             <ArrowLeft size={14} /> Back
           </button>
           <div>
@@ -204,7 +205,7 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
             </span>
           </div>
           <div className="drawer-footer-actions">
-            <button type="button" className="button button-outline" onClick={onBack} disabled={saving}>
+            <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
             <button type="submit" className="button button-primary" disabled={saving}>

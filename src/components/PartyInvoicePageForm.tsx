@@ -11,7 +11,7 @@ import {
   UserPlus,
   Wallet,
 } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   can,
   clearInvoiceSessionDraft,
@@ -30,6 +30,7 @@ import {
   Transaction,
   User,
 } from "@/lib/farm";
+import { getSequentialFormControls, sequentialFormProps } from "@/lib/formNavigation";
 import { NumericInput } from "@/components/NumericInput";
 
 type PartyInvoicePageFormProps = {
@@ -121,8 +122,20 @@ export function PartyInvoicePageForm({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingFocusLineKeyRef = useRef<number | null>(null);
 
   const editing = Boolean(editingTransaction);
+
+  useEffect(() => {
+    if (pendingFocusLineKeyRef.current === null) return;
+    const key = pendingFocusLineKeyRef.current;
+    pendingFocusLineKeyRef.current = null;
+    const select = formRef.current?.querySelector<HTMLSelectElement>(
+      `tr[data-line-key="${key}"] select`,
+    );
+    select?.focus();
+  }, [draft.lines.length]);
 
   useEffect(() => {
     if (editing) return;
@@ -218,7 +231,19 @@ export function PartyInvoicePageForm({
   function addLine() {
     setDraft((current) => {
       const nextKey = current.lines.length ? Math.max(...current.lines.map((item) => item.key)) + 1 : 0;
+      pendingFocusLineKeyRef.current = nextKey;
       return { ...current, lines: [...current.lines, createEmptyInvoiceLine(nextKey)] };
+    });
+  }
+
+  function focusFirstHeaderField() {
+    window.requestAnimationFrame(() => {
+      const form = formRef.current;
+      if (!form) return;
+      const header = form.querySelector(".drawer-form-header");
+      if (!header) return;
+      const firstControl = getSequentialFormControls(form).find((el) => header.contains(el));
+      firstControl?.focus();
     });
   }
 
@@ -356,10 +381,15 @@ export function PartyInvoicePageForm({
   }
 
   return (
-    <form className="ag-table-card full-sale-form form-shell-wide" onSubmit={handleSubmit}>
+    <form
+      ref={formRef}
+      className="ag-table-card full-sale-form form-shell-wide"
+      onSubmit={handleSubmit}
+      {...sequentialFormProps}
+    >
       <div className="ag-toolbar-head">
         <div className="ag-toolbar-left">
-          <button type="button" className="button button-outline button-small" onClick={onBack}>
+          <button type="button" className="button button-outline button-small" onClick={onBack} tabIndex={-1}>
             <ArrowLeft size={14} /> Back
           </button>
           <div>
@@ -394,7 +424,7 @@ export function PartyInvoicePageForm({
             )}
           </span>
           {!editing && hasMeaningfulInvoiceDraft(draft) && (
-            <button type="button" className="button button-outline button-small" onClick={resetDraft}>
+            <button type="button" className="button button-outline button-small" onClick={resetDraft} tabIndex={-1}>
               <RotateCcw size={12} /> Reset
             </button>
           )}
@@ -410,9 +440,11 @@ export function PartyInvoicePageForm({
               <button
                 type="button"
                 className={`mode-tab ${draft.partyMode === "existing" ? "mode-tab-active" : ""}`}
+                tabIndex={-1}
                 onClick={() => {
                   setError("");
                   setDraft((current) => ({ ...current, partyMode: "existing" }));
+                  focusFirstHeaderField();
                 }}
               >
                 <UserCheck size={13} /> Existing {partyLabel}
@@ -420,9 +452,11 @@ export function PartyInvoicePageForm({
               <button
                 type="button"
                 className={`mode-tab ${draft.partyMode === "new" ? "mode-tab-active" : ""}`}
+                tabIndex={-1}
                 onClick={() => {
                   setError("");
                   setDraft((current) => ({ ...current, partyMode: "new" }));
+                  focusFirstHeaderField();
                 }}
               >
                 <UserPlus size={13} /> New {partyLabel}
@@ -449,6 +483,7 @@ export function PartyInvoicePageForm({
               <button
                 type="button"
                 className="button button-outline button-small"
+                tabIndex={-1}
                 onClick={() =>
                   setDraft((current) => ({
                     ...current,
@@ -470,6 +505,7 @@ export function PartyInvoicePageForm({
                     onChange={(event) => setDraft((current) => ({ ...current, invoiceNo: event.target.value }))}
                     placeholder="Enter invoice number"
                     required
+                    autoFocus
                   />
                 </label>
                 <label className="field">
@@ -494,6 +530,7 @@ export function PartyInvoicePageForm({
                   setDraft((current) => ({ ...current, selectedPartyId: event.target.value }))
                 }
                 required
+                autoFocus
               >
                 <option value="" disabled>
                   — Select {partyType} —
@@ -575,6 +612,7 @@ export function PartyInvoicePageForm({
                 }
                 placeholder={`Enter ${partyType} name`}
                 required
+                autoFocus
               />
             </label>
             <label className="field">
@@ -682,7 +720,7 @@ export function PartyInvoicePageForm({
           <span className="drawer-section-kicker">
             2. Product Details ({draft.lines.length} {draft.lines.length === 1 ? "item" : "items"})
           </span>
-          <button type="button" className="drawer-add-item-btn" onClick={addLine}>
+          <button type="button" className="drawer-add-item-btn" onClick={addLine} tabIndex={-1}>
             <Plus size={13} /> Add Item
           </button>
         </div>
@@ -705,7 +743,7 @@ export function PartyInvoicePageForm({
               {draft.lines.map((line) => {
                 const lineAmount = roundMoney((Number(line.weight) || 0) * (Number(line.rate) || 0));
                 return (
-                  <tr key={line.key}>
+                  <tr key={line.key} data-line-key={line.key}>
                     <td>
                       <select
                         value={line.product}
@@ -771,6 +809,7 @@ export function PartyInvoicePageForm({
                           className="drawer-row-delete"
                           onClick={() => removeLine(line.key)}
                           aria-label="Remove item"
+                          tabIndex={-1}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -837,7 +876,7 @@ export function PartyInvoicePageForm({
             </span>
           </div>
           <div className="drawer-footer-actions">
-            <button type="button" className="button button-outline" onClick={onBack} disabled={saving}>
+            <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
             <button type="submit" className="button button-primary" disabled={saving}>

@@ -10,6 +10,7 @@ import {
   TOTAL_PERMISSIONS_COUNT,
   User,
 } from "@/lib/farm";
+import { sequentialFormProps } from "@/lib/formNavigation";
 
 type ProfilePasswordModalProps = {
   user: User;
@@ -102,7 +103,7 @@ export function ProfilePasswordModal({
           <SidebarCrudMatrix permissions={effectivePermissions} readOnly />
         </div>
 
-        <form onSubmit={handleSubmit} className="profile-password-form">
+        <form onSubmit={handleSubmit} className="profile-password-form" {...sequentialFormProps}>
           <div className="modal-section-label">
             <strong>
               <KeyRound size={13} style={{ display: "inline", marginRight: 6, verticalAlign: "-2px" }} />
@@ -119,6 +120,7 @@ export function ProfilePasswordModal({
                 value={currentPassword}
                 onChange={(event) => setCurrentPassword(event.target.value)}
                 required
+                autoFocus
                 autoComplete="current-password"
               />
             </label>
@@ -149,7 +151,7 @@ export function ProfilePasswordModal({
           {error && <div className="modal-error">{error}</div>}
 
           <div className="modal-footer">
-            <button type="button" className="button button-outline" onClick={onClose} disabled={saving}>
+            <button type="button" className="button button-outline" onClick={onClose} disabled={saving} tabIndex={-1}>
               Close
             </button>
             <button type="submit" className="button button-primary" disabled={saving}>
