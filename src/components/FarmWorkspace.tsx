@@ -30,6 +30,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MobileInput } from "@/components/MobileInput";
 import { PartyInvoicePageForm } from "@/components/PartyInvoicePageForm";
 import { PartyPageForm } from "@/components/PartyPageForm";
 import { PaymentPageForm, PaymentPrefill } from "@/components/PaymentPageForm";
@@ -58,6 +59,7 @@ import {
   User,
 } from "@/lib/farm";
 import { normalizePathname, parseSectionFromPath, sectionToPath } from "@/lib/routes";
+import { normalizeMobileNumber, validateMobileNumber } from "@/lib/mobile";
 import { sequentialFormProps } from "@/lib/formNavigation";
 
 type NavItem = {
@@ -1738,12 +1740,20 @@ function SettingsPage({ user, onOpenUsers }: { user: User; onOpenUsers: () => vo
   async function saveCompany(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const rawMobile = form.get("mobile");
+    const normalizedMobile = normalizeMobileNumber(typeof rawMobile === "string" ? rawMobile : "");
+    const mobileError = validateMobileNumber(normalizedMobile);
+    if (mobileError) {
+      setMessage("");
+      setError(mobileError);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const saved = await request<FarmSettings>("/settings", {
         method: "PATCH",
-        body: JSON.stringify({ companyName: form.get("companyName"), address: form.get("address"), mobile: form.get("mobile") }),
+        body: JSON.stringify({ companyName: form.get("companyName"), address: form.get("address"), mobile: normalizedMobile }),
       });
       setSettings(saved);
       setMessage("Company settings saved.");
@@ -1794,7 +1804,7 @@ function SettingsPage({ user, onOpenUsers }: { user: User; onOpenUsers: () => vo
   }
 
   return <><PageHeading eyebrow="FARM CONFIGURATION" title="Settings & backup" subtitle="Configure invoice details and farm data backups." button={canReadSettings ? "Download backup" : ""} onAdd={() => void downloadBackup()} />{message && <div className="success-bar">{message}<button onClick={() => setMessage("")}>Dismiss</button></div>}{error && <div className="alert-bar">{error}</div>}
-    <div className="settings-grid"><section className="panel settings-card"><div className="panel-heading"><div><h2>Company details</h2><p>Printed at the top of A6 sales invoices.</p></div></div><form key={`${settings.companyName}-${settings.address}-${settings.mobile}`} onSubmit={saveCompany} className="settings-form" {...sequentialFormProps}><Field label="Business name"><input name="companyName" defaultValue={settings.companyName} required /></Field><Field label="Business mobile"><input name="mobile" defaultValue={settings.mobile} /></Field><Field label="Business address"><textarea name="address" defaultValue={settings.address} rows={3} /></Field><div className="form-grid"><Field label="Currency"><input value="INR (₹)" readOnly tabIndex={-1} /></Field><Field label="Weight unit"><input value="KG" readOnly tabIndex={-1} /></Field></div><button type="submit" className="button button-primary" disabled={busy || !canUpdateSettings}>Save company details</button>{!canUpdateSettings && <small>Update permission is required to change farm settings.</small>}</form></section>
+    <div className="settings-grid"><section className="panel settings-card"><div className="panel-heading"><div><h2>Company details</h2><p>Printed at the top of A6 sales invoices.</p></div></div><form key={`${settings.companyName}-${settings.address}-${settings.mobile}`} onSubmit={saveCompany} className="settings-form" {...sequentialFormProps}><Field label="Business name"><input name="companyName" defaultValue={settings.companyName} required /></Field><Field label="Business mobile"><MobileInput name="mobile" defaultValue={settings.mobile} /></Field><Field label="Business address"><textarea name="address" defaultValue={settings.address} rows={3} /></Field><div className="form-grid"><Field label="Currency"><input value="INR (₹)" readOnly tabIndex={-1} /></Field><Field label="Weight unit"><input value="KG" readOnly tabIndex={-1} /></Field></div><button type="submit" className="button button-primary" disabled={busy || !canUpdateSettings}>Save company details</button>{!canUpdateSettings && <small>Update permission is required to change farm settings.</small>}</form></section>
       <section className="panel settings-card"><div className="panel-heading"><div><h2>Backup & restore</h2><p>Download a full JSON snapshot or restore a previous backup.</p></div></div><div className="backup-card"><div className="backup-symbol"><Download size={18} /></div><div><strong>Farm data backup</strong><p>Includes products, parties, transactions and company settings.</p></div></div><div className="settings-actions"><button className="button button-outline" disabled={busy || !canReadSettings} onClick={() => void downloadBackup()}>Download JSON backup</button><form onSubmit={restoreBackup} className="restore-form" {...sequentialFormProps}><Field label="Restore from backup file"><input name="backup" type="file" accept=".json,application/json" required /></Field><button type="submit" className="button button-primary" disabled={busy || !canRestoreSettings}>Restore backup</button></form></div>{(!canReadSettings || !canRestoreSettings) && <small>Backup download requires Read access; restore requires Create access.</small>}</section>
       {can(user, "users:read") && (
         <section className="panel settings-card users-card">

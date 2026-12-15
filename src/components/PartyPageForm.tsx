@@ -4,6 +4,8 @@ import { ArrowLeft, ClipboardCheck, Wallet } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { money, Party, request } from "@/lib/farm";
 import { sequentialFormProps } from "@/lib/formNavigation";
+import { normalizeMobileNumber, validateMobileNumber } from "@/lib/mobile";
+import { MobileInput } from "@/components/MobileInput";
 import { NumericInput } from "@/components/NumericInput";
 
 type PartyPageFormProps = {
@@ -36,6 +38,12 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
       setError(`${label} name is required.`);
       return;
     }
+    const normalizedMobile = normalizeMobileNumber(mobile);
+    const mobileError = validateMobileNumber(normalizedMobile);
+    if (mobileError) {
+      setError(mobileError);
+      return;
+    }
     if (Number(openingBalance) < 0) {
       setError("Opening balance cannot be negative.");
       return;
@@ -48,7 +56,7 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
         body: JSON.stringify({
           ...(editingParty ? {} : { type: partyType }),
           name: name.trim(),
-          mobile: mobile.trim(),
+          mobile: normalizedMobile,
           address: address.trim(),
           openingBalance: Number(openingBalance) || 0,
           openingSide,
@@ -120,10 +128,9 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
               </label>
               <label className="field">
                 <span>Mobile Number</span>
-                <input
+                <MobileInput
                   value={mobile}
-                  onChange={(event) => setMobile(event.target.value)}
-                  placeholder="+91 00000 00000"
+                  onValueChange={setMobile}
                 />
               </label>
               <label className="field field-full">

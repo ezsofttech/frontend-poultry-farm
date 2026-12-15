@@ -31,6 +31,8 @@ import {
   User,
 } from "@/lib/farm";
 import { getSequentialFormControls, sequentialFormProps } from "@/lib/formNavigation";
+import { normalizeMobileNumber, validateMobileNumber } from "@/lib/mobile";
+import { MobileInput } from "@/components/MobileInput";
 import { NumericInput } from "@/components/NumericInput";
 
 type PartyInvoicePageFormProps = {
@@ -280,6 +282,10 @@ export function PartyInvoicePageForm({
       if (draft.partyMode === "new" && !draft.newParty.name.trim()) {
         return `Enter the ${partyType}'s name in the header.`;
       }
+      if (draft.partyMode === "new") {
+        const mobileError = validateMobileNumber(draft.newParty.mobile);
+        if (mobileError) return mobileError;
+      }
       if (draft.partyMode === "new" && Number(draft.newParty.openingBalance) < 0) {
         return "Opening balance cannot be negative.";
       }
@@ -331,7 +337,7 @@ export function PartyInvoicePageForm({
           body: JSON.stringify({
             type: partyType,
             name: draft.newParty.name.trim(),
-            mobile: draft.newParty.mobile.trim(),
+            mobile: normalizeMobileNumber(draft.newParty.mobile),
             address: draft.newParty.address.trim(),
             openingBalance: Number(draft.newParty.openingBalance) || 0,
             openingSide: draft.newParty.openingSide,
@@ -628,15 +634,14 @@ export function PartyInvoicePageForm({
             </label>
             <label className="field">
               <span>Mobile Number</span>
-              <input
+              <MobileInput
                 value={draft.newParty.mobile}
-                onChange={(event) =>
+                onValueChange={(nextMobile) =>
                   setDraft((current) => ({
                     ...current,
-                    newParty: { ...current.newParty, mobile: event.target.value },
+                    newParty: { ...current.newParty, mobile: nextMobile },
                   }))
                 }
-                placeholder="+91 00000 00000"
               />
             </label>
             <label className="field">
