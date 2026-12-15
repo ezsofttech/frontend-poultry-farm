@@ -370,6 +370,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .drawer-items-table input:hover:not(:disabled):not(:focus), .drawer-items-table select:hover:not(:disabled):not(:focus) { border-color: #c2cec4; }
 .drawer-items-table input:focus, .drawer-items-table select:focus { border-color: #5f9a6d; box-shadow: 0 0 0 2px #4e8d5b1a; }
 .drawer-items-table input::placeholder { color: #a3aba5; font-size: 12px; }
+.drawer-items-table input[aria-invalid="true"] { border-color: #c65b4b; }
+.stock-field-error { color: #a45b4e; display: block; font-size: 9px; line-height: 1.3; margin-top: 4px; }
 .drawer-row-delete { align-items: center; background: transparent; border: 0; border-radius: 5px; color: #b26d61; display: inline-flex; height: 30px; justify-content: center; width: 30px; }
 .drawer-row-delete:hover { background: #faefed; color: #9c4a3c; }
 .text-right { text-align: right !important; }

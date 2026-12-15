@@ -208,8 +208,8 @@ export function PartyInvoicePageForm({
     };
   }, [draft.freight, draft.lines, draft.otherCharges]);
 
-  const stockWarnings = useMemo(() => {
-    if (!isSale || editing) return [];
+  const stockErrors = useMemo(() => {
+    if (!isSale) return [];
     const grouped = new Map<string, { qty: number; weight: number; cases: number }>();
     for (const line of draft.lines) {
       if (!line.product) continue;
@@ -219,20 +219,50 @@ export function PartyInvoicePageForm({
       current.cases += Number(line.cases) || 0;
       grouped.set(line.product, current);
     }
-    const warnings: string[] = [];
+
+    const previouslySold = new Map<string, { qty: number; weight: number; cases: number }>();
+    if (editingTransaction?.kind === "sale") {
+      for (const line of editingTransaction.lines ?? []) {
+        const current = previouslySold.get(line.product) ?? { qty: 0, weight: 0, cases: 0 };
+        current.qty += line.qty;
+        current.weight += line.weight;
+        current.cases += line.cases;
+        previouslySold.set(line.product, current);
+      }
+    }
+
+    const errors: Array<{
+      productId: string;
+      name: string;
+      qtyMessage: string | null;
+      weightMessage: string | null;
+      messages: string[];
+    }> = [];
     for (const [productId, needed] of grouped.entries()) {
       const product = products.find((item) => item._id === productId);
       if (!product) continue;
-      if (
-        product.stockWeight - needed.weight < 0 ||
-        product.stockQty - needed.qty < 0 ||
-        product.stockCases - needed.cases < 0
-      ) {
-        warnings.push(`${product.name}: available stock (${product.stockWeight.toFixed(2)} kg) will go negative.`);
+      const previous = previouslySold.get(productId) ?? { qty: 0, weight: 0, cases: 0 };
+      const availableQty = product.stockQty + previous.qty;
+      const availableWeight = product.stockWeight + previous.weight;
+      const availableCases = product.stockCases + previous.cases;
+      const qtyMessage = needed.qty > availableQty
+        ? `Insufficient stock: ${availableQty} qty available, ${needed.qty} entered.`
+        : null;
+      const weightMessage = needed.weight > availableWeight
+        ? `Insufficient stock: ${availableWeight.toFixed(2)} kg available, ${needed.weight.toFixed(2)} kg entered.`
+        : null;
+      const messages = [
+        qtyMessage && `${product.name}: ${qtyMessage}`,
+        weightMessage && `${product.name}: ${weightMessage}`,
+        needed.cases > availableCases &&
+          `${product.name}: Insufficient stock: ${availableCases} cases available, ${needed.cases} entered.`,
+      ].filter((message): message is string => Boolean(message));
+      if (messages.length > 0) {
+        errors.push({ productId, name: product.name, qtyMessage, weightMessage, messages });
       }
     }
-    return warnings;
-  }, [draft.lines, editing, isSale, products]);
+    return errors;
+  }, [draft.lines, editingTransaction, isSale, products]);
 
   function updateLine(key: number, patch: Partial<InvoiceLineDraft>) {
     setDraft((current) => ({
@@ -308,6 +338,7 @@ export function PartyInvoicePageForm({
         return `Negative values are not allowed on row ${index + 1}.`;
       }
     }
+    if (stockErrors.length > 0) return stockErrors[0].messages[0];
     if ((Number(draft.freight) || 0) < 0 || (Number(draft.otherCharges) || 0) < 0) {
       return "Charges cannot be negative.";
     }
@@ -758,6 +789,8 @@ export function PartyInvoicePageForm({
             <tbody>
               {draft.lines.map((line) => {
                 const lineAmount = roundMoney((Number(line.weight) || 0) * (Number(line.rate) || 0));
+                const stockError = stockErrors.find((item) => item.productId === line.product);
+                const firstLineForProduct = draft.lines.find((item) => item.product === line.product)?.key === line.key;
                 return (
                   <tr key={line.key} data-line-key={line.key}>
                     <td>
@@ -784,16 +817,24 @@ export function PartyInvoicePageForm({
                         allowDecimal={false}
                         value={line.qty}
                         placeholder="0"
+                        aria-invalid={Boolean(stockError?.qtyMessage)}
                         onValueChange={(qty) => updateLine(line.key, { qty })}
                       />
+                      {firstLineForProduct && stockError?.qtyMessage && (
+                        <small className="stock-field-error">{stockError.qtyMessage}</small>
+                      )}
                     </td>
                     <td>
                       <NumericInput
                         value={line.weight}
                         placeholder="0.00"
+                        aria-invalid={Boolean(stockError?.weightMessage)}
                         onValueChange={(weight) => updateLine(line.key, { weight })}
                         required
                       />
+                      {firstLineForProduct && stockError?.weightMessage && (
+                        <small className="stock-field-error">{stockError.weightMessage}</small>
+                      )}
                     </td>
                     <td>
                       <NumericInput
@@ -861,12 +902,12 @@ export function PartyInvoicePageForm({
             />
           </label>
         </div>
-        {stockWarnings.length > 0 && (
+        {stockErrors.length > 0 && (
           <div className="stock-warning-box">
             <AlertTriangle size={15} />
             <div>
-              {stockWarnings.map((warning) => (
-                <div key={warning}>{warning}</div>
+              {stockErrors.flatMap((item) => item.messages).map((message) => (
+                <div key={message}>{message}</div>
               ))}
             </div>
           </div>
@@ -895,7 +936,7 @@ export function PartyInvoicePageForm({
             <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
-            <button type="submit" className="button button-primary" disabled={saving}>
+            <button type="submit" className="button button-primary" disabled={saving || stockErrors.length > 0}>
               <ClipboardCheck size={14} />
               {saving
                 ? "Saving..."
