@@ -24,6 +24,7 @@ export type Party = {
   type: "customer" | "supplier";
   name: string;
   mobile: string;
+  email?: string;
   address: string;
   openingBalance: number;
   openingSide: "Dr" | "Cr";
