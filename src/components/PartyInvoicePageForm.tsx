@@ -17,6 +17,7 @@ import {
   clearInvoiceSessionDraft,
   createEmptyInvoiceDraft,
   createEmptyInvoiceLine,
+  FarmSettings,
   hasMeaningfulInvoiceDraft,
   initials,
   InvoiceLineDraft,
@@ -40,6 +41,7 @@ type PartyInvoicePageFormProps = {
   user: User;
   products: Product[];
   parties: Party[];
+  transactions: Transaction[];
   editingTransaction: Transaction | null;
   onBack: () => void;
   onPartyCreated: (party: Party) => void;
@@ -67,7 +69,7 @@ function buildInitialDraft(
 ): PartyInvoiceDraft {
   if (editingTransaction) {
     return {
-      version: 2,
+      version: 3,
       sessionId: `edit-${editingTransaction._id}`,
       idempotencyKey: "",
       partyMode: "existing",
@@ -95,7 +97,7 @@ function buildInitialDraft(
             gst: line.gst,
             cases: line.cases,
           }))
-        : [createEmptyInvoiceLine(0)],
+        : [createEmptyInvoiceLine(0, kind === "sale" ? 18 : 0)],
       updatedAt: new Date().toISOString(),
     };
   }
@@ -114,6 +116,7 @@ export function PartyInvoicePageForm({
   user,
   products,
   parties,
+  transactions,
   editingTransaction,
   onBack,
   onPartyCreated,
@@ -135,10 +138,34 @@ export function PartyInvoicePageForm({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [gstMethod, setGstMethod] = useState<"exclusive" | "inclusive">(
+    editingTransaction?.kind === "sale" ? editingTransaction.gstMethod ?? "exclusive" : "exclusive",
+  );
+  const [gstMethodReady, setGstMethodReady] = useState(!isSale || Boolean(editingTransaction));
   const formRef = useRef<HTMLFormElement>(null);
   const pendingFocusLineKeyRef = useRef<number | null>(null);
 
   const editing = Boolean(editingTransaction);
+
+  useEffect(() => {
+    if (!isSale || editingTransaction) return;
+    let active = true;
+    void request<FarmSettings>("/settings")
+      .then((settings) => {
+        if (!active) return;
+        if (settings.gstMethod !== "exclusive" && settings.gstMethod !== "inclusive") {
+          throw new Error("Sales GST method setting is invalid.");
+        }
+        setGstMethod(settings.gstMethod);
+        setGstMethodReady(true);
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not load sales GST settings");
+      });
+    return () => {
+      active = false;
+    };
+  }, [editingTransaction, isSale]);
 
   useEffect(() => {
     if (pendingFocusLineKeyRef.current === null) return;
@@ -193,8 +220,15 @@ export function PartyInvoicePageForm({
     let gst = 0;
     for (const line of draft.lines) {
       const amount = roundMoney((Number(line.weight) || 0) * (Number(line.rate) || 0));
-      const gstAmount = roundMoney((amount * (Number(line.gst) || 0)) / 100);
-      taxable += amount;
+      const gstRate = Number(line.gst) || 0;
+      const isInclusiveSale = isSale && gstMethod === "inclusive";
+      const taxableAmount = isInclusiveSale
+        ? roundMoney(amount / (1 + gstRate / 100))
+        : amount;
+      const gstAmount = isInclusiveSale
+        ? roundMoney(amount - taxableAmount)
+        : roundMoney((amount * gstRate) / 100);
+      taxable += taxableAmount;
       gst += gstAmount;
     }
     const freight = Number(draft.freight) || 0;
@@ -206,7 +240,7 @@ export function PartyInvoicePageForm({
       otherCharges: roundMoney(otherCharges),
       net: roundMoney(taxable + gst + freight + otherCharges),
     };
-  }, [draft.freight, draft.lines, draft.otherCharges]);
+  }, [draft.freight, draft.lines, draft.otherCharges, gstMethod, isSale]);
 
   const stockErrors = useMemo(() => {
     if (!isSale) return [];
@@ -271,11 +305,22 @@ export function PartyInvoicePageForm({
     }));
   }
 
+  function getLastPurchaseRate(productId: string) {
+    const purchases = transactions
+      .filter((transaction) => transaction.kind === "purchase" && !transaction.cancelled)
+      .sort((left, right) => right.date.localeCompare(left.date));
+    for (const transaction of purchases) {
+      const line = transaction.lines?.find((item) => item.product === productId);
+      if (line && line.rate > 0) return line.rate;
+    }
+    return 0;
+  }
+
   function addLine() {
     setDraft((current) => {
       const nextKey = current.lines.length ? Math.max(...current.lines.map((item) => item.key)) + 1 : 0;
       pendingFocusLineKeyRef.current = nextKey;
-      return { ...current, lines: [...current.lines, createEmptyInvoiceLine(nextKey)] };
+      return { ...current, lines: [...current.lines, createEmptyInvoiceLine(nextKey, isSale ? 18 : 0)] };
     });
   }
 
@@ -393,6 +438,7 @@ export function PartyInvoicePageForm({
         invoiceType: draft.invoiceType,
         freight: Number(draft.freight) || 0,
         otherCharges: Number(draft.otherCharges) || 0,
+        ...(isSale ? { gstMethod } : {}),
         ...(isSale ? {} : { invoiceNo: draft.invoiceNo.trim() }),
         lines: draft.lines.map((line) => ({
           product: line.product,
@@ -767,6 +813,20 @@ export function PartyInvoicePageForm({
           <span className="drawer-section-kicker">
             2. Product Details ({draft.lines.length} {draft.lines.length === 1 ? "item" : "items"})
           </span>
+          {isSale && (
+            <label className="gst-method-toggle">
+              <input
+                type="checkbox"
+                checked={gstMethod === "inclusive"}
+                disabled={!gstMethodReady}
+                onChange={(event) => setGstMethod(event.currentTarget.checked ? "inclusive" : "exclusive")}
+              />
+              <span>
+                <strong>Rate includes GST</strong>
+                <small>Checked: GST is included in each rate. Unchecked: GST is added to each rate.</small>
+              </span>
+            </label>
+          )}
           <button type="button" className="drawer-add-item-btn" onClick={addLine} tabIndex={-1}>
             <Plus size={13} /> Add Item
           </button>
@@ -779,7 +839,7 @@ export function PartyInvoicePageForm({
                 <th>PRODUCT</th>
                 <th>QTY</th>
                 <th>WEIGHT (KG)</th>
-                <th>RATE / KG</th>
+                <th>RATE / KG{isSale && gstMethod === "inclusive" ? " (incl. GST)" : ""}</th>
                 <th>GST %</th>
                 <th>CASES</th>
                 <th className="text-right">AMOUNT</th>
@@ -796,7 +856,12 @@ export function PartyInvoicePageForm({
                     <td>
                       <select
                         value={line.product}
-                        onChange={(event) => updateLine(line.key, { product: event.target.value })}
+                        onChange={(event) => {
+                          const productId = event.target.value;
+                          updateLine(line.key, isSale
+                            ? { product: productId, rate: getLastPurchaseRate(productId) }
+                            : { product: productId, rate: 0 });
+                        }}
                         required
                       >
                         <option value="" disabled>
@@ -920,7 +985,7 @@ export function PartyInvoicePageForm({
         <div className="drawer-calc-footer">
           <div className="drawer-calc-metrics">
             <span>
-              <small>Subtotal</small> <strong>{money(totals.taxable)}</strong>
+              <small>Taxable subtotal</small> <strong>{money(totals.taxable)}</strong>
             </span>
             <span>
               <small>GST</small> <strong>{money(totals.gst)}</strong>
@@ -936,7 +1001,7 @@ export function PartyInvoicePageForm({
             <button type="button" className="button button-outline" onClick={onBack} disabled={saving} tabIndex={-1}>
               Cancel
             </button>
-            <button type="submit" className="button button-primary" disabled={saving || stockErrors.length > 0}>
+            <button type="submit" className="button button-primary" disabled={saving || !gstMethodReady || stockErrors.length > 0}>
               <ClipboardCheck size={14} />
               {saving
                 ? "Saving..."

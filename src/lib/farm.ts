@@ -46,6 +46,7 @@ export type TransactionLine = {
 export type Transaction = {
   _id: string;
   kind: "purchase" | "sale" | "receipt" | "payment";
+  gstMethod?: "exclusive" | "inclusive";
   invoiceNo: string;
   date: string;
   partyName: string;
@@ -67,7 +68,7 @@ export type FarmSettings = {
   mobile: string;
   currency: string;
   weightUnit: string;
-  gstMethod: string;
+  gstMethod: "exclusive" | "inclusive";
 };
 
 export type Dashboard = {
@@ -622,7 +623,7 @@ export type NewPartyDraft = {
 };
 
 export type PartyInvoiceDraft = {
-  version: 2;
+  version: 2 | 3;
   sessionId: string;
   idempotencyKey: string;
   partyMode: "existing" | "new";
@@ -638,8 +639,8 @@ export type PartyInvoiceDraft = {
   updatedAt: string;
 };
 
-export function createEmptyInvoiceLine(key = 0): InvoiceLineDraft {
-  return { key, product: "", qty: 1, weight: 1, rate: 0, gst: 0, cases: 0 };
+export function createEmptyInvoiceLine(key = 0, gst = 0): InvoiceLineDraft {
+  return { key, product: "", qty: 1, weight: 1, rate: 0, gst, cases: 0 };
 }
 
 export function createEmptyInvoiceDraft(
@@ -648,7 +649,7 @@ export function createEmptyInvoiceDraft(
 ): PartyInvoiceDraft {
   const now = new Date();
   return {
-    version: 2,
+    version: 3,
     sessionId: typeof crypto !== "undefined" ? crypto.randomUUID() : `sess-${Date.now()}`,
     idempotencyKey: typeof crypto !== "undefined" ? crypto.randomUUID() : `${kind}-${Date.now()}`,
     partyMode,
@@ -666,7 +667,7 @@ export function createEmptyInvoiceDraft(
     invoiceType: "Cash",
     freight: 0,
     otherCharges: 0,
-    lines: [createEmptyInvoiceLine(0)],
+    lines: [createEmptyInvoiceLine(0, kind === "sale" ? 18 : 0)],
     updatedAt: now.toISOString(),
   };
 }
@@ -695,8 +696,15 @@ export function loadInvoiceSessionDraft(kind: "sale" | "purchase", userId: strin
     const raw = window.sessionStorage.getItem(draftStorageKey(kind, userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PartyInvoiceDraft;
-    if (!parsed || parsed.version !== 2 || !Array.isArray(parsed.lines) || parsed.lines.length === 0) {
+    if (!parsed || (parsed.version !== 2 && parsed.version !== 3) || !Array.isArray(parsed.lines) || parsed.lines.length === 0) {
       return null;
+    }
+    if (kind === "sale" && parsed.version === 2) {
+      parsed.version = 3;
+      parsed.lines = parsed.lines.map((line) => ({
+        ...line,
+        gst: line.gst === 0 ? 18 : line.gst,
+      }));
     }
     return parsed;
   } catch {
