@@ -783,7 +783,7 @@ export function PartyInvoicePageForm({
                 <th>GST %</th>
                 <th>CASES</th>
                 <th className="text-right">AMOUNT</th>
-                <th />
+                <th>ACTIONS</th>
               </tr>
             </thead>
             <tbody>

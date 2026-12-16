@@ -3,6 +3,7 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Ban,
   Boxes,
   ChevronDown,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   CreditCard,
   Download,
   Egg,
+  Eye,
   FileBarChart,
   FileText,
   KeyRound,
@@ -19,6 +21,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Plus,
   Printer,
   Search,
@@ -27,6 +30,8 @@ import {
   ShoppingBasket,
   ShoppingCart,
   Truck,
+  UserRoundCheck,
+  UserRoundX,
   Users,
   Wallet,
   X,
@@ -1242,10 +1247,65 @@ function ProductsPage({ products, search, setSearch, canCreate, canUpdate, canDe
           </button>
         )}
       </div>
-      <div className="responsive-table ag-grid-table">
+      <div className="responsive-table ag-grid-table record-directory-table">
         <table>
-          <thead><tr><th>PRODUCT</th><th>STATUS</th><th>QTY</th><th>WEIGHT</th><th>CASES</th><th>STOCK LEVEL</th><th /></tr></thead>
-          <tbody>{filteredProducts.map((product) => <tr key={product._id}><td><div className="cell-primary"><div className="product-avatar"><Egg size={16} /></div><div><strong>{product.name}</strong><small>{product.code}</small></div></div></td><td><StatusPill active={product.active} /></td><td>{product.stockQty.toLocaleString("en-IN")}</td><td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td><td>{product.stockCases.toLocaleString("en-IN")}</td><td><div className="stock-meter"><span style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }} className={product.stockWeight < 50 ? "meter-low" : ""} /></div></td><td className="action-cell"><button className="table-action" onClick={() => onView(product)}>View</button>{canUpdate && <button className="table-action" onClick={() => onEdit(product)}>Edit</button>}{(product.active ? canDelete : canUpdate) && <button className="table-action" onClick={() => onToggle(product)}>{product.active ? "Deactivate" : "Activate"}</button>}</td></tr>)}</tbody>
+          <thead>
+            <tr>
+              <th>PRODUCT</th>
+              <th>STATUS</th>
+              <th>QTY</th>
+              <th>WEIGHT</th>
+              <th>CASES</th>
+              <th>STOCK LEVEL</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredProducts.map((product) => (
+              <tr key={product._id}>
+                <td>
+                  <div className="cell-primary">
+                    <div className="product-avatar"><Egg size={16} /></div>
+                    <div><strong>{product.name}</strong><small>{product.code}</small></div>
+                  </div>
+                </td>
+                <td><StatusPill active={product.active} /></td>
+                <td>{product.stockQty.toLocaleString("en-IN")}</td>
+                <td><strong>{product.stockWeight.toLocaleString("en-IN")} kg</strong></td>
+                <td>{product.stockCases.toLocaleString("en-IN")}</td>
+                <td>
+                  <div className="stock-meter">
+                    <span
+                      style={{ width: `${Math.min(100, Math.max(4, product.stockWeight))}%` }}
+                      className={product.stockWeight < 50 ? "meter-low" : ""}
+                    />
+                  </div>
+                </td>
+                <td className="action-cell">
+                  <div className="record-action-buttons">
+                    <button type="button" className="record-action-btn record-action-view" onClick={() => onView(product)}>
+                      <Eye size={13} /> View
+                    </button>
+                    {canUpdate && (
+                      <button type="button" className="record-action-btn record-action-edit" onClick={() => onEdit(product)}>
+                        <Pencil size={13} /> Edit
+                      </button>
+                    )}
+                    {(product.active ? canDelete : canUpdate) && (
+                      <button
+                        type="button"
+                        className={`record-action-btn ${product.active ? "record-action-deactivate" : "record-action-activate"}`}
+                        onClick={() => onToggle(product)}
+                      >
+                        {product.active ? <UserRoundX size={13} /> : <UserRoundCheck size={13} />}
+                        {product.active ? "Deactivate" : "Activate"}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
       {filteredProducts.length === 0 && <EmptyState title="No products found" text="Click Add Product to add a product and track purchases, sales, and stock." />}
@@ -1346,7 +1406,7 @@ function PartiesPage({
         )}
       </div>
 
-      <div className="responsive-table ag-grid-table">
+      <div className="responsive-table ag-grid-table record-directory-table">
         <table>
           <thead>
             <tr>
@@ -1356,7 +1416,7 @@ function PartiesPage({
               <th>OPENING BALANCE</th>
               <th>OUTSTANDING</th>
               <th>STATUS</th>
-              <th />
+              <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
@@ -1386,19 +1446,26 @@ function PartiesPage({
                   <StatusPill active={party.active} />
                 </td>
                 <td className="action-cell">
-                  <button className="table-action" onClick={() => onView(party)}>
-                    View
-                  </button>
+                  <div className="record-action-buttons">
+                    <button type="button" className="record-action-btn record-action-view" onClick={() => onView(party)}>
+                      <Eye size={13} /> View
+                    </button>
                   {canUpdate && (
-                    <button className="table-action" onClick={() => onEdit(party)}>
-                      Edit
+                    <button type="button" className="record-action-btn record-action-edit" onClick={() => onEdit(party)}>
+                      <Pencil size={13} /> Edit
                     </button>
                   )}
                   {(party.active ? canDelete : canUpdate) && (
-                    <button className="table-action" onClick={() => onToggle(party)}>
+                    <button
+                      type="button"
+                      className={`record-action-btn ${party.active ? "record-action-deactivate" : "record-action-activate"}`}
+                      onClick={() => onToggle(party)}
+                    >
+                      {party.active ? <UserRoundX size={13} /> : <UserRoundCheck size={13} />}
                       {party.active ? "Deactivate" : "Activate"}
                     </button>
                   )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -2291,11 +2358,105 @@ function TransactionTable({ transactions, onCancel, onEdit, onView, canEdit = fa
   showActions?: boolean;
 }) {
   const hasCancelled = transactions.some((item) => item.cancelled);
-  return <div className="responsive-table"><table><thead><tr><th>TRANSACTION</th><th>PARTY</th><th>TYPE</th><th>DATE</th><th>AMOUNT</th>{hasCancelled && <th>STATUS</th>}{showActions && <th />}</tr></thead><tbody>{transactions.map((item) => {
-    const incoming = item.kind === "sale" || item.kind === "receipt";
-    const label = item.kind === "purchase" ? "Purchase" : item.kind === "sale" ? "Sale" : item.kind === "receipt" ? "Receipt" : "Payment";
-    return <tr key={item._id}><td><div className="cell-primary"><div className={`transaction-icon ${incoming ? "txn-green" : "txn-blue"}`}>{incoming ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</div><div><strong>{item.invoiceNo}</strong><small>{label}</small></div></div></td><td>{item.partyName || "—"}</td><td><span className={`type-pill ${item.invoiceType === "Credit" ? "type-credit" : ""}`}>{item.invoiceType ?? (item.kind === "receipt" || item.kind === "payment" ? "Payment" : "Cash")}</span></td><td>{new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(item.date))}</td><td className="amount-cell">{money(item.amount)}</td>{hasCancelled && <td>{item.cancelled ? <span className="status-pill status-inactive">Cancelled</span> : <span className="status-pill status-active">Posted</span>}</td>}{showActions && <td className="action-cell"><button className="table-action" onClick={() => onView?.(item)}>View</button>{!item.cancelled && <>{canEdit && <button className="table-action" onClick={() => onEdit?.(item)}>Edit</button>}{canCancel && <button className="table-action danger-action" onClick={() => onCancel?.(item._id)}>Cancel</button>}</>}</td>}</tr>;
-  })}</tbody></table>{transactions.length === 0 && <EmptyState title="No transactions found" text="Your saved transactions will appear here." />}</div>;
+  return (
+    <div className="responsive-table ag-grid-table transaction-record-table">
+      <table>
+        <thead>
+          <tr>
+            <th>TRANSACTION</th>
+            <th>PARTY</th>
+            <th>TYPE</th>
+            <th>DATE</th>
+            <th>AMOUNT</th>
+            {hasCancelled && <th>STATUS</th>}
+            {showActions && <th>ACTIONS</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {transactions.map((item) => {
+            const incoming = item.kind === "sale" || item.kind === "receipt";
+            const label =
+              item.kind === "purchase"
+                ? "Purchase"
+                : item.kind === "sale"
+                  ? "Sale"
+                  : item.kind === "receipt"
+                    ? "Receipt"
+                    : "Payment";
+            return (
+              <tr key={item._id}>
+                <td>
+                  <div className="cell-primary">
+                    <div className={`transaction-icon ${incoming ? "txn-green" : "txn-blue"}`}>
+                      {incoming ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+                    </div>
+                    <div><strong>{item.invoiceNo}</strong><small>{label}</small></div>
+                  </div>
+                </td>
+                <td>{item.partyName || "—"}</td>
+                <td>
+                  <span className={`type-pill ${item.invoiceType === "Credit" ? "type-credit" : ""}`}>
+                    {item.invoiceType ?? (item.kind === "receipt" || item.kind === "payment" ? "Payment" : "Cash")}
+                  </span>
+                </td>
+                <td>
+                  {new Intl.DateTimeFormat("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  }).format(new Date(item.date))}
+                </td>
+                <td className="amount-cell">{money(item.amount)}</td>
+                {hasCancelled && (
+                  <td>
+                    {item.cancelled ? (
+                      <span className="status-pill status-inactive">Cancelled</span>
+                    ) : (
+                      <span className="status-pill status-active">Posted</span>
+                    )}
+                  </td>
+                )}
+                {showActions && (
+                  <td className="action-cell">
+                    <div className="record-action-buttons">
+                      <button
+                        type="button"
+                        className="record-action-btn record-action-view"
+                        onClick={() => onView?.(item)}
+                      >
+                        <Eye size={13} /> View
+                      </button>
+                      {!item.cancelled && canEdit && (
+                        <button
+                          type="button"
+                          className="record-action-btn record-action-edit"
+                          onClick={() => onEdit?.(item)}
+                        >
+                          <Pencil size={13} /> Edit
+                        </button>
+                      )}
+                      {!item.cancelled && canCancel && (
+                        <button
+                          type="button"
+                          className="record-action-btn record-action-cancel"
+                          onClick={() => onCancel?.(item._id)}
+                        >
+                          <Ban size={13} /> Cancel
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {transactions.length === 0 && (
+        <EmptyState title="No transactions found" text="Your saved transactions will appear here." />
+      )}
+    </div>
+  );
 }
 
 function StatusPill({ active }: { active: boolean }) {

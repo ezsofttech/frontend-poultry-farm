@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, FileText, Pencil, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Eye, FileText, Pencil, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { money, Party, Transaction } from "@/lib/farm";
 
@@ -198,7 +198,7 @@ export function PartyViewPage({
                     <th>PAYMENT / REF</th>
                     <th>AMOUNT</th>
                     <th>STATUS</th>
-                    <th />
+                    <th>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -251,10 +251,10 @@ export function PartyViewPage({
                         <td className="action-cell">
                           <button
                             type="button"
-                            className="table-action"
+                            className="record-action-btn record-action-view"
                             onClick={() => onViewTransaction(item)}
                           >
-                            View
+                            <Eye size={13} /> View
                           </button>
                         </td>
                       </tr>

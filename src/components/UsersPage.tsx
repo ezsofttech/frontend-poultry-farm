@@ -1,6 +1,19 @@
 "use client";
 
-import { Lock, Plus, RotateCcw, Search, Shield, Users, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Eye,
+  Lock,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Shield,
+  UserRoundCheck,
+  UserRoundX,
+  Users,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { SidebarCrudMatrix } from "@/components/SidebarCrudMatrix";
 import {
@@ -52,13 +65,14 @@ export function UsersPage({
   const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
   const [selectedRole, setSelectedRole] = useState<Role>("manager");
   const [updatingRole, setUpdatingRole] = useState(false);
+  const [viewingUserId, setViewingUserId] = useState<string | null>(null);
 
   const canCreateUsers = can(currentUser, "users:create");
   const canUpdateUsers = can(currentUser, "users:update");
   const canDeleteUsers = can(currentUser, "users:delete");
-  const showActionColumn = canUpdateUsers || canDeleteUsers;
 
   const roleDefs = roles.length > 0 ? roles : ROLE_CATALOG;
+  const viewingUser = users.find((item) => item.id === viewingUserId) ?? null;
   const activeRoleDef = useMemo(
     () => getRoleDefinition(selectedRole, roleDefs),
     [roleDefs, selectedRole],
@@ -85,6 +99,131 @@ export function UsersPage({
   );
 
   const hasFilters = Boolean(search || roleFilter || statusFilter);
+  const viewedPermissions =
+    viewingUser?.permissions ??
+    (viewingUser ? getRoleDefinition(viewingUser.role, roleDefs).permissions : []);
+  const canToggleViewedUser = viewingUser
+    ? viewingUser.active
+      ? canDeleteUsers
+      : canUpdateUsers
+    : false;
+
+  if (viewingUser) {
+    const isSelf = viewingUser.id === currentUser.id;
+    const isCustom = !isAdminRole(viewingUser.role) && viewingUser.permissionMode === "custom";
+
+    return (
+      <section className="ag-table-card full-sale-form form-shell-medium">
+        <div className="ag-toolbar-head">
+          <div className="ag-toolbar-left">
+            <button
+              type="button"
+              className="button button-outline button-small"
+              onClick={() => setViewingUserId(null)}
+            >
+              <ArrowLeft size={14} /> Back to users
+            </button>
+            <div>
+              <h1>{viewingUser.fullName?.trim() || viewingUser.username}</h1>
+              <span className="user-view-username">@{viewingUser.username}</span>
+            </div>
+            <span className={`status-pill ${viewingUser.active ? "status-active" : "status-inactive"}`}>
+              <i />
+              {viewingUser.active ? "Active" : "Inactive"}
+            </span>
+          </div>
+          <div className="ag-toolbar-actions">
+            {canUpdateUsers && (
+              <button
+                type="button"
+                className="button button-primary button-small"
+                onClick={() => onEdit(viewingUser)}
+              >
+                <Pencil size={13} /> Edit user
+              </button>
+            )}
+            {canToggleViewedUser && !isSelf && (
+              <button
+                type="button"
+                className={`button button-small ${viewingUser.active ? "button-danger-outline" : "button-outline"}`}
+                onClick={() => onToggle(viewingUser)}
+              >
+                {viewingUser.active ? <UserRoundX size={13} /> : <UserRoundCheck size={13} />}
+                {viewingUser.active ? "Deactivate" : "Activate"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="full-form-body">
+          <section className="form-card-section">
+            <div className="drawer-section-bar">
+              <div>
+                <span className="drawer-section-kicker">Account details</span>
+                <p className="form-section-sub">Identity, role, and account activity.</p>
+              </div>
+            </div>
+            <div className="detail-kv-grid">
+              <div className="detail-kv-item">
+                <span>Full name</span>
+                <strong>{viewingUser.fullName?.trim() || "—"}</strong>
+              </div>
+              <div className="detail-kv-item">
+                <span>Username</span>
+                <strong>@{viewingUser.username}</strong>
+              </div>
+              <div className="detail-kv-item">
+                <span>Role</span>
+                <strong>{roleLabel(viewingUser.role)}</strong>
+              </div>
+              <div className="detail-kv-item">
+                <span>Access mode</span>
+                <strong>{isAdminRole(viewingUser.role) ? "Full admin" : isCustom ? "Custom access" : "Role defaults"}</strong>
+              </div>
+              <div className="detail-kv-item">
+                <span>Last login</span>
+                <strong>
+                  {viewingUser.lastLoginAt
+                    ? new Intl.DateTimeFormat("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }).format(new Date(viewingUser.lastLoginAt))
+                    : "Never"}
+                </strong>
+              </div>
+              <div className="detail-kv-item">
+                <span>Access granted</span>
+                <strong>
+                  {viewedPermissions.length} / {TOTAL_PERMISSIONS_COUNT} actions
+                </strong>
+              </div>
+            </div>
+            {isSelf && (
+              <div className="rbac-self-note">
+                This is your account. Your role and active status cannot be changed here.
+              </div>
+            )}
+          </section>
+
+          <section className="form-card-section">
+            <div className="drawer-section-bar">
+              <div>
+                <span className="drawer-section-kicker">Menu permissions</span>
+                <p className="form-section-sub">Read-only overview of this user&apos;s effective access.</p>
+              </div>
+              <span className="ag-count-pill">
+                {viewedPermissions.length} / {TOTAL_PERMISSIONS_COUNT}
+              </span>
+            </div>
+            <SidebarCrudMatrix permissions={viewedPermissions} readOnly />
+          </section>
+        </div>
+      </section>
+    );
+  }
 
   async function handleTogglePermission(permission: Permission) {
     if (roleLocked || !canUpdateUsers) return;
@@ -247,7 +386,7 @@ export function UsersPage({
             )}
           </div>
 
-          <div className="responsive-table ag-grid-table">
+          <div className="responsive-table ag-grid-table record-directory-table">
             <table>
               <thead>
                 <tr>
@@ -256,7 +395,7 @@ export function UsersPage({
                   <th>ACCESS GRANTED</th>
                   <th>LAST LOGIN</th>
                   <th>STATUS</th>
-                  {showActionColumn && <th />}
+                  <th>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
@@ -317,24 +456,39 @@ export function UsersPage({
                           {item.active ? "Active" : "Inactive"}
                         </span>
                       </td>
-                      {showActionColumn && (
-                        <td className="action-cell">
+                      <td className="action-cell">
+                        <div className="record-action-buttons">
+                          <button
+                            type="button"
+                            className="record-action-btn record-action-view"
+                            onClick={() => setViewingUserId(item.id)}
+                          >
+                            <Eye size={13} />
+                            View
+                          </button>
                           {canUpdateUsers && (
-                            <button className="table-action" onClick={() => onEdit(item)}>
-                              Edit &amp; Access
+                            <button
+                              type="button"
+                              className="record-action-btn record-action-edit"
+                              onClick={() => onEdit(item)}
+                            >
+                              <Pencil size={13} />
+                              Edit
                             </button>
                           )}
                           {canToggleThisUser && (
                             <button
-                              className="table-action"
+                              type="button"
+                              className={`record-action-btn ${item.active ? "record-action-deactivate" : "record-action-activate"}`}
                               disabled={isSelf}
                               onClick={() => onToggle(item)}
                             >
-                              {isSelf ? "Current" : item.active ? "Deactivate" : "Activate"}
+                              {item.active ? <UserRoundX size={13} /> : <UserRoundCheck size={13} />}
+                              {item.active ? "Deactivate" : "Activate"}
                             </button>
                           )}
-                        </td>
-                      )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

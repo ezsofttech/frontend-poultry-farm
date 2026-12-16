@@ -8,6 +8,8 @@
   --green: #2f764f;
   --green-dark: #215e3b;
   --green-light: #edf5ef;
+  scrollbar-color: #b7c8b9 transparent;
+  scrollbar-width: thin;
 }
 
 @theme inline {
@@ -17,6 +19,10 @@
 }
 
 * { box-sizing: border-box; }
+*::-webkit-scrollbar { height: 8px; width: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #c3d2c5; background-clip: content-box; border: 2px solid transparent; border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background-color: #91aa96; }
 body { margin: 0; background: var(--background); color: var(--foreground); font-family: Arial, Helvetica, sans-serif; font-size: 14px; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
@@ -548,6 +554,23 @@ tbody tr:last-child td { border-bottom: 0; }
 .role-operator { background: #fbf5e9; border: 1px solid #ece0c2; color: #8c6724; }
 .role-auditor { background: #f9eff4; border: 1px solid #ead1de; color: #7f3d5d; }
 .role-viewer { background: #f3f4f3; border: 1px solid #e2e5e2; color: #5f6962; }
+
+.record-action-buttons { align-items: center; display: flex; flex-wrap: wrap; gap: 5px; }
+.record-action-btn { align-items: center; background: #fff; border: 1px solid #e2e8e2; border-radius: 6px; color: #56645a; cursor: pointer; display: inline-flex; font-size: 10px; font-weight: 650; gap: 5px; justify-content: center; min-height: 28px; padding: 0 8px; transition: background .15s, border-color .15s, color .15s; white-space: nowrap; }
+.record-action-btn:hover:not(:disabled) { background: #f5f8f5; border-color: #cbd9cd; color: #2f6440; }
+.record-action-btn:focus-visible { outline: 2px solid #6b9e77; outline-offset: 2px; }
+.record-action-btn:disabled { cursor: not-allowed; opacity: .55; }
+.record-action-view { color: #426d85; }
+.record-action-view:hover:not(:disabled) { background: #f0f6f9; border-color: #cbdde6; color: #315d75; }
+.record-action-edit { color: #3c734e; }
+.record-action-edit:hover:not(:disabled) { background: #eff7f0; border-color: #c8dfcc; }
+.record-action-deactivate, .record-action-cancel, .button-danger-outline { background: #fff; border: 1px solid #ead4d0; color: #a45b50; }
+.record-action-deactivate:hover:not(:disabled), .record-action-cancel:hover:not(:disabled), .button-danger-outline:hover { background: #fbf2f0; border-color: #dfbbb5; color: #91483e; }
+.record-action-activate { color: #437750; }
+.record-action-activate:hover:not(:disabled) { background: #eff7f0; border-color: #c8dfcc; color: #2f6440; }
+.record-directory-table .action-cell, .transaction-record-table .action-cell { min-width: 250px; }
+.button-danger-outline { border-radius: 7px; cursor: pointer; }
+.user-view-username { color: #829087; display: block; font-size: 10px; margin-top: 3px; }
 
 .role-cell-stack { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; }
 .custom-access-badge { background: #eef3fa; border: 1px solid #d1deef; border-radius: 999px; color: #345c8a; font-size: 9px; font-weight: 650; padding: 2px 7px; white-space: nowrap; }
