@@ -54,7 +54,7 @@ export function buildReportPrintHtml(options: ReportPrintOptions): string {
 
   const orientation = columns.length > 7 ? "landscape" : "portrait";
   const isCompact = columns.length > 9;
-  const companyName = company.companyName?.trim() || "FeatherLedger";
+  const companyName = company.companyName?.trim() || "Billing";
   const companyAddress = company.address?.trim() || "";
   const companyMobile = company.mobile?.trim() || "";
 
@@ -278,7 +278,7 @@ export function buildReportPrintHtml(options: ReportPrintOptions): string {
       ${totalsMarkup}
     </table>
     <footer class="sheet-footer">
-      <span>FeatherLedger · Poultry Farm Management</span>
+      <span>Billing · Poultry Farm Management</span>
       <span>Printed on ${escapeHtml(printedAt)}</span>
     </footer>
   </main>

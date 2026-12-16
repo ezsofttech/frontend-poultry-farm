@@ -7,7 +7,6 @@ import {
   Boxes,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
   Clock3,
   CreditCard,
   Download,
@@ -388,7 +387,7 @@ export function FarmWorkspace() {
   }, [effectiveSection, transactions]);
 
   if (routeSection === null) return null;
-  if (!sessionReady) return <div className="loading-screen"><div className="brand-mark"><Egg size={23} /></div><strong>FeatherLedger</strong><span>Checking your session…</span></div>;
+  if (!sessionReady) return <div className="loading-screen"><div className="brand-mark"><Egg size={23} /></div><strong>Billing</strong><span>Checking your session…</span></div>;
   if (!user) return <LoginPage onSignIn={signIn} error={error} />;
 
   function navigateToSection(target: Section) {
@@ -778,7 +777,7 @@ export function FarmWorkspace() {
       <aside id="primary-sidebar" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Egg size={23} strokeWidth={2.2} /></div>
-          <div><strong>Feather<span>Ledger</span></strong><small>FARM MANAGEMENT</small></div>
+          <div><strong>Billing</strong><small>FARM MANAGEMENT</small></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <nav className="side-nav-groups" aria-label="Primary navigation">
@@ -808,7 +807,6 @@ export function FarmWorkspace() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card"><div className="help-icon"><CircleHelp size={18} /></div><strong>Need a hand?</strong><p>Get help managing your farm.</p><button>Visit help center <ArrowUpRight size={14} /></button></div>
           <div className="profile-row">
             <button
               type="button"

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FeatherLedger | Poultry Farm Management",
+  title: "Billing | Poultry Farm Management",
   description: "Purchases, sales, stock and party ledgers for your poultry farm.",
 };
 

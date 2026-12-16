@@ -50,11 +50,6 @@ button { cursor: pointer; }
 .nav-item.nav-active svg { color: #3c7b4e; }
 .nav-count { align-items: center; background: #e7f0e8; border-radius: 20px; color: #58715d; display: inline-flex; font-size: 10px !important; height: 20px; justify-content: center; max-width: 30px; }
 .sidebar-bottom { margin-top: auto; }
-.help-card { background: linear-gradient(140deg, #f8fbf8, #edf5ee); border: 1px solid #d9e6da; border-radius: 11px; box-shadow: 0 3px 10px #294b300a; margin: 0 1px 12px; padding: 13px 12px; }
-.help-icon { align-items: center; background: white; border: 1px solid #e6ede7; border-radius: 7px; color: var(--green); display: flex; height: 30px; justify-content: center; margin-bottom: 12px; width: 30px; }
-.help-card strong { color: #37443b; display: block; font-size: 11px; }
-.help-card p { color: #87918a; font-size: 10px; margin: 5px 0 9px; }
-.help-card button { align-items: center; background: none; border: 0; color: #3b7550; display: flex; font-size: 10px; font-weight: 650; gap: 5px; padding: 0; }
 .settings-link { border-top: 1px solid #f0f1ef; border-radius: 0; height: 47px; margin: 0 4px; width: calc(100% - 8px); }
 .profile-row { align-items: center; border-top: 1px solid #d7e3d8; display: flex; gap: 6px; margin-top: 5px; padding: 12px 4px 3px; }
 .profile-avatar, .top-avatar { align-items: center; background: #e9efe9; border-radius: 50%; color: #477153; display: flex; font-size: 10px; font-weight: 700; height: 32px; justify-content: center; width: 32px; }
@@ -221,15 +216,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .app-shell-collapsed .brand > div:last-of-type,
 .app-shell-collapsed .nav-caption,
 .app-shell-collapsed .nav-item > span,
-.app-shell-collapsed .help-card > strong,
-.app-shell-collapsed .help-card > p,
-.app-shell-collapsed .help-card > button,
 .app-shell-collapsed .profile-copy,
 .app-shell-collapsed .muted-icon { display: none; }
 .app-shell-collapsed .side-nav-groups { gap: 12px; }
 .app-shell-collapsed .nav-item { justify-content: center; padding: 0; }
-.app-shell-collapsed .help-card { align-items: center; display: flex; justify-content: center; margin-left: 0; margin-right: 0; padding: 9px; }
-.app-shell-collapsed .help-icon { margin: 0; }
 .app-shell-collapsed .profile-row { align-items: center; flex-direction: column; gap: 5px; padding-left: 0; padding-right: 0; }
 .app-shell-collapsed .profile-trigger { flex: 0 0 auto; justify-content: center; padding: 4px; }
 .app-shell-collapsed .logout-button { align-items: center; display: inline-flex; flex: 0 0 28px; height: 28px; justify-content: center; padding: 5px; width: 28px; }
