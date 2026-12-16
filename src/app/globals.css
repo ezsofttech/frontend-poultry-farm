@@ -431,6 +431,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .invoice-party-grid strong { color: #78827a; font-size: 5.5pt; margin-bottom: 1mm; }
 .invoice-party-grid b { color: #303832; font-size: 6.5pt; }
 .invoice-party-grid span { color: #657067; margin-top: 1mm; }
+.invoice-payment-details { border-bottom: 1px solid #e4e8e4; padding: 3mm 0; }
+.invoice-payment-grid { display: grid; gap: 2mm; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.invoice-payment-grid > div { background: #f8faf8; border-left: 1px solid #e5ebe5; min-width: 0; padding: 2mm; }
+.invoice-payment-grid strong, .invoice-payment-grid span { display: block; font-size: 6pt; line-height: 1.35; overflow-wrap: anywhere; }
+.invoice-payment-grid strong { color: #78827a; font-size: 5.5pt; margin-bottom: 1mm; }
+.invoice-payment-grid span { color: #303832; }
 .invoice-print table { margin-top: 2mm; table-layout: fixed; }
 .invoice-print th { border-bottom: 1px solid #d9dfd9; color: #626b64; font-size: 5.5pt; letter-spacing: 0; padding: 2mm 1mm; white-space: normal; }
 .invoice-print td { border-bottom: 1px solid #eef0ee; color: #303832; font-size: 6pt; padding: 2mm 1mm; white-space: normal; overflow-wrap: anywhere; }
