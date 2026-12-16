@@ -51,7 +51,7 @@ export function PaymentPageForm({
   );
   const [paymentMode, setPaymentMode] = useState(editingTransaction?.paymentMode || "Cash");
   const [reference, setReference] = useState(
-    editingTransaction?.reference ?? prefill?.reference ?? "",
+    editingTransaction?.reference || prefill?.reference || "Outstanding",
   );
   const [idempotencyKey] = useState(() =>
     typeof crypto !== "undefined" ? crypto.randomUUID() : `pay-${Date.now()}`,
@@ -68,6 +68,12 @@ export function PaymentPageForm({
     () => partyOptions.find((party) => party._id === partyId) ?? null,
     [partyId, partyOptions],
   );
+  const selectedPartyOutstanding = selectedParty
+    ? Math.max(0, isReceipt ? selectedParty.balance : -selectedParty.balance)
+    : 0;
+  const selectedPartyAdvance = selectedParty
+    ? Math.max(0, isReceipt ? -selectedParty.balance : selectedParty.balance)
+    : 0;
 
   const totalTypeOutstanding = useMemo(
     () =>
@@ -141,7 +147,8 @@ export function PaymentPageForm({
           {!editing && prefill?.invoiceNo && (
             <span className="session-pill">
               <span>
-                Invoice: <strong>{prefill.invoiceNo}</strong>
+                {prefill.invoiceType === "Credit" ? "Outstanding · Invoice no.:" : "Invoice no.:"}{" "}
+                <strong>{prefill.invoiceNo}</strong>
                 {prefill.invoiceType ? ` · ${prefill.invoiceType}` : ""}
               </span>
             </span>
@@ -151,9 +158,10 @@ export function PaymentPageForm({
             {selectedParty ? (
               <span>
                 {partyLabel} Outstanding:{" "}
-                <strong>
-                  {money(Math.abs(selectedParty.balance))} {selectedParty.balance >= 0 ? "Dr" : "Cr"}
-                </strong>
+                <strong>{money(selectedPartyOutstanding)}</strong>
+                {selectedPartyAdvance > 0 && (
+                  <small> · Advance / credit: {money(selectedPartyAdvance)}</small>
+                )}
               </span>
             ) : (
               <span>
@@ -214,9 +222,10 @@ export function PaymentPageForm({
             {selectedParty ? (
               <div className="balance-preview-strip">
                 <span>Current outstanding</span>
-                <strong>
-                  {money(Math.abs(selectedParty.balance))} {selectedParty.balance >= 0 ? "Dr" : "Cr"}
-                </strong>
+                <strong>{money(selectedPartyOutstanding)}</strong>
+                {selectedPartyAdvance > 0 && (
+                  <small>Advance / credit: {money(selectedPartyAdvance)}</small>
+                )}
               </div>
             ) : (
               <div className="balance-preview-strip balance-preview-strip-muted">

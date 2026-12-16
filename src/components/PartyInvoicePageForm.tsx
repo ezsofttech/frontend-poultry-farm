@@ -205,6 +205,12 @@ export function PartyInvoicePageForm({
     }
     return null;
   }, [draft.createdParty, draft.partyMode, draft.selectedPartyId, selectableParties]);
+  const selectedPartyOutstanding = selectedParty
+    ? Math.max(0, isSale ? selectedParty.balance : -selectedParty.balance)
+    : 0;
+  const selectedPartyAdvance = selectedParty
+    ? Math.max(0, isSale ? -selectedParty.balance : selectedParty.balance)
+    : 0;
 
   const totalTypeOutstanding = useMemo(
     () =>
@@ -500,9 +506,10 @@ export function PartyInvoicePageForm({
             {selectedParty ? (
               <span>
                 {partyLabel} Outstanding:{" "}
-                <strong>
-                  {money(Math.abs(selectedParty.balance))} {selectedParty.balance >= 0 ? "Dr" : "Cr"}
-                </strong>
+                <strong>{money(selectedPartyOutstanding)}</strong>
+                {selectedPartyAdvance > 0 && (
+                  <small> · Advance / credit: {money(selectedPartyAdvance)}</small>
+                )}
               </span>
             ) : !editing && draft.partyMode === "new" ? (
               <span>
