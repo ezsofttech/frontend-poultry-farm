@@ -15,7 +15,10 @@ import {
   FileText,
   KeyRound,
   LayoutDashboard,
+  LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Printer,
   Search,
@@ -146,6 +149,7 @@ export function FarmWorkspace() {
   const routeSection = parseSectionFromPath(normalizedPathname);
   const section: Section = routeSection ?? "overview";
   const [mobileNav, setMobileNav] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [parties, setParties] = useState<Party[]>([]);
@@ -765,8 +769,8 @@ export function FarmWorkspace() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+    <div className={`app-shell ${sidebarCollapsed ? "app-shell-collapsed" : ""}`}>
+      <aside id="primary-sidebar" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Egg size={23} strokeWidth={2.2} /></div>
           <div><strong>Feather<span>Ledger</span></strong><small>FARM MANAGEMENT</small></div>
@@ -785,6 +789,8 @@ export function FarmWorkspace() {
                       href={sectionToPath(target)}
                       className={`nav-item ${effectiveSection === target ? "nav-active" : ""}`}
                       onClick={() => resetTransientForms()}
+                      aria-label={label}
+                      title={sidebarCollapsed ? label : undefined}
                     >
                       <Icon size={18} strokeWidth={1.8} />
                       <span>{label}</span>
@@ -804,6 +810,7 @@ export function FarmWorkspace() {
               className="profile-trigger"
               onClick={() => setProfileOpen(true)}
               title="Account access & change password"
+              aria-label="Open account access and change password"
             >
               <div className="profile-avatar">{initials(user.fullName?.trim() || user.username)}</div>
               <div className="profile-copy">
@@ -812,14 +819,36 @@ export function FarmWorkspace() {
               </div>
               <KeyRound size={13} className="muted-icon" />
             </button>
-            <button className="logout-button" onClick={signOut}>Sign out</button>
+            <button className="logout-button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
           </div>
         </div>
       </aside>
+      {mobileNav && (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileNav(false)}
+        />
+      )}
 
       <main className="main-area">
         <header className="topbar">
-          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={20} /></button><div className="breadcrumb">{activeGroup.breadcrumb} <ChevronRight size={14} /> <strong>{pageTitle}</strong></div></div>
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="icon-button desktop-sidebar-toggle"
+              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-controls="primary-sidebar"
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+            <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu" aria-controls="primary-sidebar" aria-expanded={mobileNav}><Menu size={20} /></button>
+            <div className="breadcrumb">{activeGroup.breadcrumb} <ChevronRight size={14} /> <strong>{pageTitle}</strong></div>
+          </div>
           <div className="topbar-actions">
             <div className="top-date"><Clock3 size={15} /> <span>{todayLabel}</span></div>
             <button
@@ -1102,7 +1131,7 @@ function DashboardPage({ username, canCreatePurchase, canCreateSale, dashboard, 
   return (
     <>
       <div className="welcome-row">
-        <div><div className="eyebrow"><span className="status-dot" /> FARM AT A GLANCE</div><h1>Good morning, {username} <span className="wave">✦</span></h1><p>Here&apos;s what&apos;s happening on your farm today.</p></div>
+        <div><div className="eyebrow"><span className="status-dot" /> FARM AT A GLANCE</div><h1>Good morning, {username}</h1><p>Here&apos;s what&apos;s happening on your farm today.</p></div>
         {(canCreatePurchase || canCreateSale) && (
           <div className="welcome-actions">
             {canCreatePurchase && <button className="button button-outline" onClick={() => onNew("purchase")}><Plus size={16} /> Add Purchase</button>}
