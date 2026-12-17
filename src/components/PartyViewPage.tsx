@@ -213,7 +213,7 @@ export function PartyViewPage({
                             ? "Receipt"
                             : "Payment";
                     const typeLabel =
-                      item.invoiceType ?? (item.kind === "receipt" || item.kind === "payment" ? "Payment" : "Cash");
+                      item.kind === "receipt" || item.kind === "payment" ? "Payment" : item.invoiceType ?? "Cash";
                     return (
                       <tr key={item._id}>
                         <td>

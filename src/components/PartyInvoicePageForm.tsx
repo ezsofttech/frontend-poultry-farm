@@ -422,7 +422,7 @@ export function PartyInvoicePageForm({
             mobile: normalizeMobileNumber(draft.newParty.mobile),
             address: draft.newParty.address.trim(),
             openingBalance: Number(draft.newParty.openingBalance) || 0,
-            openingSide: draft.newParty.openingSide,
+            openingSide: isSale ? "Dr" : "Cr",
           }),
         });
         newlyCreatedParty = created;
@@ -513,9 +513,9 @@ export function PartyInvoicePageForm({
               </span>
             ) : !editing && draft.partyMode === "new" ? (
               <span>
-                Opening Outstanding:{" "}
+                Opening balance:{" "}
                 <strong>
-                  {money(Number(draft.newParty.openingBalance) || 0)} {draft.newParty.openingSide}
+                  {money(Number(draft.newParty.openingBalance) || 0)} {isSale ? "Dr" : "Cr"}
                 </strong>
               </span>
             ) : (
@@ -622,7 +622,7 @@ export function PartyInvoicePageForm({
             )}
           </div>
         ) : draft.partyMode === "existing" ? (
-          <div className="sale-header-grid">
+          <div className={`sale-header-grid ${isSale ? "" : "purchase-header-grid"}`}>
             <label className={isSale ? "field field-span-2" : "field"}>
               <span>{partyLabel} *</span>
               <select
@@ -700,7 +700,7 @@ export function PartyInvoicePageForm({
             )}
           </div>
         ) : (
-          <div className="sale-header-grid">
+          <div className="sale-header-grid party-new-grid">
             <label className="field">
               <span>{partyLabel} Name *</span>
               <input
@@ -753,7 +753,7 @@ export function PartyInvoicePageForm({
               </select>
             </label>
             {!isSale && (
-              <label className="field">
+              <label className="field field-full">
                 <span>Supplier Invoice No. *</span>
                 <input
                   value={draft.invoiceNo}
@@ -763,7 +763,21 @@ export function PartyInvoicePageForm({
                 />
               </label>
             )}
-            <label className={isSale ? "field field-span-2" : "field"}>
+            <label className="field">
+              <span>Opening Balance</span>
+              <NumericInput
+                value={draft.newParty.openingBalance}
+                placeholder=""
+                onValueChange={(openingBalance) =>
+                  setDraft((current) => ({
+                    ...current,
+                    newParty: { ...current.newParty, openingBalance },
+                  }))
+                }
+              />
+              <small>Prior balance only; leave blank if none. Side: {isSale ? "Dr" : "Cr"} (automatic).</small>
+            </label>
+            <label className="field">
               <span>Address</span>
               <input
                 value={draft.newParty.address}
@@ -775,40 +789,6 @@ export function PartyInvoicePageForm({
                 }
                 placeholder="Street, city, state"
               />
-            </label>
-            <label className="field">
-              <span>Opening Balance</span>
-              <NumericInput
-                value={draft.newParty.openingBalance}
-                placeholder="0.00"
-                onValueChange={(openingBalance) =>
-                  setDraft((current) => ({
-                    ...current,
-                    newParty: {
-                      ...current.newParty,
-                      openingBalance,
-                    },
-                  }))
-                }
-              />
-            </label>
-            <label className="field">
-              <span>Balance Side</span>
-              <select
-                value={draft.newParty.openingSide}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    newParty: {
-                      ...current.newParty,
-                      openingSide: event.target.value as "Dr" | "Cr",
-                    },
-                  }))
-                }
-              >
-                <option value="Dr">Dr — Receivable</option>
-                <option value="Cr">Cr — Payable</option>
-              </select>
             </label>
           </div>
         )}

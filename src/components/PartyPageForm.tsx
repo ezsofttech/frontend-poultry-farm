@@ -23,9 +23,11 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
   const [mobile, setMobile] = useState(editingParty?.mobile ?? "");
   const [address, setAddress] = useState(editingParty?.address ?? "");
   const [openingBalance, setOpeningBalance] = useState<number>(editingParty?.openingBalance ?? 0);
-  const [openingSide, setOpeningSide] = useState<"Dr" | "Cr">(
-    editingParty?.openingSide ?? (isCustomer ? "Dr" : "Cr"),
-  );
+  const openingSide = editingParty?.openingSide ?? (isCustomer ? "Dr" : "Cr");
+  const openingSideLabel =
+    openingSide === "Dr"
+      ? isCustomer ? "Dr — Customer owes farm" : "Dr — Advance paid to supplier"
+      : isCustomer ? "Cr — Customer advance / credit" : "Cr — Farm owes supplier";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -149,7 +151,7 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
               <div>
                 <span className="drawer-section-kicker">2. Opening Ledger Balance</span>
                 <p className="form-section-sub">
-                  Set any prior receivable (Dr) or payable (Cr) balance.
+                  Enter any balance carried over from before using this system.
                 </p>
               </div>
             </div>
@@ -165,12 +167,8 @@ export function PartyPageForm({ partyType, editingParty, onBack, onSaved }: Part
               </label>
               <label className="field">
                 <span>Balance Side</span>
-                <select
-                  value={openingSide}
-                  onChange={(event) => setOpeningSide(event.target.value as "Dr" | "Cr")}
-                >
-                  <option value="Dr">Dr — Receivable</option>
-                  <option value="Cr">Cr — Payable</option>
+                <select value={openingSide} disabled>
+                  <option value={openingSide}>{openingSideLabel}</option>
                 </select>
               </label>
             </div>

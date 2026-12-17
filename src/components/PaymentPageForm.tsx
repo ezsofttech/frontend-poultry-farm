@@ -35,6 +35,7 @@ export function PaymentPageForm({
   const isReceipt = kind === "receipt";
   const partyLabel = isReceipt ? "Customer" : "Supplier";
   const editing = Boolean(editingTransaction);
+  const cashInvoiceMinimum = !editing && prefill?.invoiceType === "Cash" ? prefill.amount : 0;
 
   const [date, setDate] = useState(
     editingTransaction?.date.slice(0, 10) ??
@@ -100,6 +101,10 @@ export function PaymentPageForm({
       setError("Amount must be greater than zero.");
       return;
     }
+    if (cashInvoiceMinimum > 0 && numericAmount < cashInvoiceMinimum) {
+      setError(`Amount cannot be less than the cash invoice amount of ${money(cashInvoiceMinimum)}.`);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -114,6 +119,7 @@ export function PaymentPageForm({
             amount: numericAmount,
             paymentMode,
             reference: reference.trim(),
+            invoiceType: editingTransaction?.invoiceType ?? prefill?.invoiceType,
             ...(!editingTransaction ? { idempotencyKey } : {}),
           }),
         },
@@ -173,7 +179,7 @@ export function PaymentPageForm({
       </div>
 
       <div className="full-form-body">
-        <div className="customer-form-sections">
+        <div className="customer-form-sections payment-form-sections">
           <section className="form-card-section">
             <div className="drawer-section-bar">
               <div>
@@ -246,7 +252,7 @@ export function PaymentPageForm({
             </div>
 
             <div className="form-grid-2">
-              <label className="field field-full">
+              <label className="field">
                 <span>Amount (₹) *</span>
                 <NumericInput
                   value={amount}
@@ -254,8 +260,11 @@ export function PaymentPageForm({
                   placeholder="0.00"
                   required
                 />
+                {cashInvoiceMinimum > 0 && (
+                  <small>Minimum for this cash invoice: {money(cashInvoiceMinimum)}</small>
+                )}
               </label>
-              <label className="field field-full">
+              <label className="field">
                 <span>Reference / Remarks</span>
                 <input
                   value={reference}
